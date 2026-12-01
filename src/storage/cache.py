@@ -86,13 +86,20 @@ def save_cache(cache: dict[str, dict[str, object]]) -> None:
     Removes oldest entries if cache exceeds MAX_CACHE_ENTRIES.
     Uses atomic file replacement to prevent corruption under concurrency.
     """
-    if len(cache) > MAX_CACHE_ENTRIES:
+    max_cache_entries = MAX_CACHE_ENTRIES
+    try:
+        from src.admin.config_service import load_config
+
+        max_cache_entries = load_config().performance.max_cache_entries
+    except (OSError, ValueError):
+        pass
+    if len(cache) > max_cache_entries:
         ordered_items = sorted(
             cache.items(),
             key=lambda item: int(item[1].get("updated_at", 0)),
             reverse=True,
         )
-        cache = dict(ordered_items[:MAX_CACHE_ENTRIES])
+        cache = dict(ordered_items[:max_cache_entries])
 
     CACHE_FILE.parent.mkdir(parents=True, exist_ok=True)
     temp_file = None

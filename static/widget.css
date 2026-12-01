@@ -64,6 +64,37 @@
 .w-row.u   .w-bubble{background:linear-gradient(135deg,var(--accent),#a29bfe);border-bottom-right-radius:5px;color:#fff;}
 .w-bubble.err{background:rgba(255,82,82,.12);border:1px solid rgba(255,82,82,.35);color:#FF6B6B;}
 
+/* VMS Direct Navigation Action Badges */
+.w-bubble a[href*="vms.vapstech.com"]{
+  display:inline-flex;align-items:center;gap:5px;padding:5px 11px;margin:4px 0 2px;
+  background:rgba(99,102,241,.18);border:1px solid var(--accent);border-radius:8px;
+  color:#a29bfe;font-weight:600;font-size:12px;text-decoration:none !important;
+  box-shadow:0 2px 8px rgba(108,92,231,.3);transition:all .2s;
+}
+.w-bubble a[href*="vms.vapstech.com"]::before{content:'🚀';font-size:1.05em;}
+.w-bubble a[href*="vms.vapstech.com"]::after{content:' ↗';font-size:.95em;font-weight:bold;}
+.w-bubble a[href*="vms.vapstech.com"]:hover{background:var(--accent);color:#fff;transform:translateY(-1px);box-shadow:0 4px 14px var(--accent-glow);}
+
+.w-bubble p{margin-bottom:6px;}
+.w-bubble p:last-child{margin-bottom:0;}
+.w-bubble ul{margin:4px 0 6px;padding-left:16px;}
+.w-bubble li{margin-bottom:2px;}
+.w-bubble code{background:rgba(0,0,0,.3);padding:1px 4px;border-radius:4px;font-family:monospace;font-size:12px;}
+
+/* Quick Jump Bar */
+#w-qj-bar{
+  display:flex;gap:6px;padding:6px 12px;background:rgba(255,255,255,.02);
+  border-bottom:1px solid var(--border);overflow-x:auto;white-space:nowrap;flex-shrink:0;
+}
+#w-qj-bar::-webkit-scrollbar{height:2px;}
+#w-qj-bar::-webkit-scrollbar-thumb{background:rgba(255,255,255,.12);border-radius:2px;}
+.w-qj-link{
+  display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:6px;
+  background:rgba(255,255,255,.05);border:1px solid var(--border);
+  color:var(--muted);text-decoration:none;font-size:11px;font-weight:500;transition:all .18s;
+}
+.w-qj-link:hover{background:var(--accent);border-color:var(--accent);color:#fff;transform:translateY(-1px);}
+
 /* typing */
 #w-typing{display:flex;align-items:flex-end;gap:8px;opacity:0;transition:opacity .2s;}
 #w-typing.v{opacity:1;}

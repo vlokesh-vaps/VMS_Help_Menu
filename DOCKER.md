@@ -6,8 +6,11 @@ Build and start the application with:
 docker compose up -d --build
 ```
 
-The API is available at `http://localhost:5008`. The internal AI Control Center is at
-`http://localhost:5008/admin`.
+The API is available at `http://localhost:5009`; the chat UI is served at `/` and
+`/aichat/`. The internal AI Control Center is at `http://localhost:5009/admin`.
+Port `5008` remains reserved for an HTTPS reverse proxy. Proxy requests to port `5009`
+without rewriting the request path and forward `X-Forwarded-For`, `X-Forwarded-Proto`,
+and `X-Forwarded-Host`.
 
 Set these values in `.env`; Compose passes them to the API but `.dockerignore` prevents
 `.env` from being copied into the image:

@@ -69,7 +69,7 @@ VMS_Help_Menu/
 | **Language** | Python 3.10+ | Strict type hints, modern syntax |
 | **API Framework** | FastAPI + Uvicorn | Asynchronous background tasks, CORS enabled |
 | **Data Validation** | Pydantic v2 | Request/Response payload validation |
-| **LLM Inference** | Groq API (`langchain-groq`) | Model: `llama-3.1-8b-instant` |
+| **LLM Inference** | Groq API (`langchain-groq`) | Model: `openai/gpt-oss-20b` |
 | **Embeddings** | Ollama (`langchain-ollama`) | Model: `embeddinggemma:latest` |
 | **Vector Store** | ChromaDB (`langchain-chroma`) | Persisted in `data/chroma_db/` |
 | **Keyword Search** | Custom BM25 (`rank-bm25` / in-memory) | Persisted in `data/cache/bm25_index.pkl` |
@@ -120,10 +120,11 @@ python scripts/build_kb.py
 python app.py
 
 # Or directly with Uvicorn (supports live reload during development)
-uvicorn src.api.app:app --host 0.0.0.0 --port 5008 --reload
+uvicorn src.api.app:app --host 0.0.0.0 --port 5009 --reload --proxy-headers
 ```
-- Health Check: `GET http://localhost:5008/`
-- Chat Webhook: `POST http://localhost:5008/webhook/chat`
+- Chat UI: `GET http://localhost:5009/` or `GET http://localhost:5009/aichat/`
+- Health Check: `GET http://localhost:5009/api/health`
+- Chat Webhook: `POST http://localhost:5009/api/webhook/chat`
   ```json
   {
     "user_id": "user123",
@@ -212,13 +213,65 @@ When working with `src/core/rag.py` or modifying prompts in `src/core/prompts.py
 
 Prompt history must remain bounded. `to_langchain_messages()` and `format_history()` keep the newest `MAX_HISTORY_MESSAGES`, cap total history at `MAX_HISTORY_CHARS`, and cap each message at `MAX_HISTORY_MESSAGE_CHARS`. Do not add unbounded conversation history to prompts.
 
-The additive AI Control Center is served at `/admin` and uses `/admin/config`, `/admin/config/validate`, `/admin/config/test`, `/admin/providers`, and `/admin/health`. Its configuration flow is load → validate → atomically persist → apply. Never return or store API keys through this layer. It must preserve the public chat endpoints and pure-RAG behavior.
+The additive AI Control Center is served at `/admin` and uses `/api/admin/config`, `/api/admin/config/validate`, `/api/admin/config/test`, `/api/admin/providers`, and `/api/admin/health`. Its configuration flow is load → validate → atomically persist → apply. Never return or store API keys through this layer. It must preserve the public chat endpoints and pure-RAG behavior.
+
+### Admin Control Center Reference
+
+The administrator UI is available at both URLs below. Both routes use the same protected page and must remain equivalent:
+
+- `GET /admin`
+- `GET /aichat/admin`
+
+The UI is implemented in `static/admin.html`, `static/admin.js`, and `static/admin.css`. The backend routes are implemented in `src/api/admin.py` and are mounted under both `/admin/...` and `/api/admin/...` for compatibility. The preferred browser/API paths are `/api/admin/...`.
+
+The Control Center contains these functional areas:
+
+1. **AI Model Settings**: primary/fallback provider and model, temperature, token limit, and request timeout.
+2. **RAG Configuration**: vector top-k, BM25 top-k, final top-k, chunking, similarity, retrieval strategy, and maximum context characters.
+3. **Knowledge Base Management**: source status, PDF/DOCX/FAQ/FNQ/TXT/Markdown upload, pasted text content, active/inactive source toggles, and Chroma/BM25 rebuild. Only active sources are included when rebuilding; rebuilds refresh the live vector, BM25, and ensemble retriever state.
+4. **Prompt Management**: editable system, RAG, direct-context, greeting, and no-answer prompt values. Prompt values must continue to enforce pure retrieval grounding.
+5. **Cache Management**: cache entry statistics, configurable maximum entries, semantic threshold, and complete cache clearing.
+6. **System Health**: API, primary LLM, Ollama embeddings, Chroma/vector store, and cache availability.
+7. **Security Settings**: authentication mode, configured status, signed-session lifetime, and secure-cookie status. Credential values are never displayed.
+
+Admin API endpoints:
+
+- `GET/PUT /api/admin/config`
+- `POST /api/admin/config/validate`
+- `POST /api/admin/config/test`
+- `GET /api/admin/providers`
+- `GET /api/admin/health`
+- `GET /api/admin/knowledge-base`
+- `GET /api/admin/knowledge-base/{source_id}`
+- `POST /api/admin/knowledge-base/upload` (`multipart/form-data`, field `file`)
+- `POST /api/admin/knowledge-base/text` (`multipart/form-data`, fields `name`, `content`, `active`)
+- `PATCH /api/admin/knowledge-base/{source_id}` (`active` toggle)
+- `PUT /api/admin/knowledge-base/{source_id}` (edit source name/content/state)
+- `DELETE /api/admin/knowledge-base/{source_id}`
+- `POST /api/admin/knowledge-base/rebuild`
+- `GET/DELETE /api/admin/cache`
+- `GET /api/admin/security`
+
+Admin configuration is stored in `data/admin_config.json` through atomic replacement. New editable values belong in the Pydantic models in `src/admin/schemas.py`, receive safe defaults in `src/admin/config_service.py`, and must be applied to runtime behavior after a successful update. API keys, passwords, and tokens remain exclusively in `.env`; password changes require updating `ADMIN_PASSWORD` and restarting the service. The five-minute signed HttpOnly session rule must not be weakened.
 
 Set `ADMIN_USERNAME` and `ADMIN_PASSWORD` in `.env` to protect the Control Center with HTTP Basic Auth. Successful login creates an HttpOnly signed session cookie that expires 5 minutes from login; expired cookies are rejected even if the browser retains Basic Auth credentials. Set `ADMIN_COOKIE_SECURE=true` for HTTPS. `ADMIN_TOKEN` remains supported as a legacy header-based alternative. Never hardcode credentials in Python, commit secrets, or expose them through the admin API.
 
 ---
 
-## 8. Rules for AI Agents
+## 8. Admin Operations
+
+Use the following workflow after changing the knowledge-base PDF:
+
+1. Open `/admin` or `/aichat/admin` and authenticate.
+2. Open **Knowledge Base Management** and upload a PDF.
+3. Confirm the document status, then select **Rebuild knowledge base**.
+4. Confirm **System Health** reports the vector store and embedding service as available.
+
+The rebuild operation is intentionally administrative and may take time because it extracts, chunks, embeds, and persists the document. Do not run it automatically on every server start or public chat request. Cache clearing is also an explicit administrator action and must clear both the in-memory cache and persisted `data/cache/chat_cache.json`. Knowledge-base CRUD must not delete the built-in canonical PDF; it may be deactivated, while uploaded sources may be edited or deleted.
+
+---
+
+## 9. Rules for AI Agents
 
 When implementing changes or debugging issues in this repository:
 1. **Never break backward compatibility** with `app.py` and `main.py` entry points.

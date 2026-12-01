@@ -19,6 +19,8 @@ from src.config import (
     LLM_TEMPERATURE,
     MAX_HISTORY_CHARS,
     MAX_HISTORY_MESSAGES,
+    MAX_CONTEXT_CHARS,
+    MAX_CACHE_ENTRIES,
     PDF_CHUNK_OVERLAP,
     PDF_CHUNK_SIZE,
     SEMANTIC_CACHE_THRESHOLD,
@@ -36,8 +38,8 @@ def _default_prompt_values() -> dict[str, str]:
     return {
         "system_prompt": SYSTEM_RAG_INSTRUCTIONS,
         "rag_prompt": "Context:\n{context}\n\nQuestion:\n{question}\n\nAnswer:",
-        "no_answer_prompt": "I don't have information about that in the VMS knowledge base. Please provide more details or rephrase your question.",
-        "greeting_prompt": "Hello! How can I assist you today with the VMS IssueManager platform?",
+        "no_answer_prompt": "I don't have information about that in the official VMS documentation. Please provide more details or verify the feature name.",
+        "greeting_prompt": "Hello! How can I assist you today with the VMS platform?",
         "context_instructions": SYSTEM_DIRECT_INSTRUCTIONS,
     }
 
@@ -61,11 +63,13 @@ def default_config() -> AdminConfig:
             "final_top_k": FINAL_TOP_K,
             "chunk_size": PDF_CHUNK_SIZE,
             "chunk_overlap": PDF_CHUNK_OVERLAP,
+            "max_context_chars": MAX_CONTEXT_CHARS,
         },
         performance={
             "semantic_cache_threshold": SEMANTIC_CACHE_THRESHOLD,
             "max_history_messages": MAX_HISTORY_MESSAGES,
             "max_history_chars": MAX_HISTORY_CHARS,
+            "max_cache_entries": MAX_CACHE_ENTRIES,
         },
         guardrails={},
     )

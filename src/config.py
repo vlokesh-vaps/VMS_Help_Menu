@@ -15,6 +15,8 @@ BM25_CACHE_FILE = BASE_DIR / "data/cache/bm25_index.pkl"
 LOG_DIR = BASE_DIR / "data/logs"
 LOG_FILE = LOG_DIR / "chat.log"
 ADMIN_CONFIG_FILE = BASE_DIR / "data/admin_config.json"
+KB_SOURCE_DIR = BASE_DIR / "data/knowledge_base_sources"
+KB_SOURCES_FILE = BASE_DIR / "data/knowledge_base_sources.json"
 ADMIN_TOKEN = os.getenv("ADMIN_TOKEN", "")
 ADMIN_USERNAME = os.getenv("ADMIN_USERNAME", "")
 ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "")
@@ -63,6 +65,12 @@ CHAT_TIMEZONE = os.getenv("CHAT_TIMEZONE", "Asia/Kolkata")
 TIME_DISPLAY_FORMAT = "%A, %d %B %Y at %I:%M:%S %p"
 
 # ============================================================================
+# VMS Web Application Deep-Linking Configuration
+# ============================================================================
+
+VMS_APP_BASE_URL = os.getenv("VMS_APP_BASE_URL", "https://vms.vapstech.com/#/app")
+
+# ============================================================================
 # Prompt Hints
 # ============================================================================
 
@@ -86,7 +94,7 @@ def normalize_question(question: str) -> str:
 # ============================================================================
 
 API_HOST = "0.0.0.0"
-API_PORT = 5008
+API_PORT = 5009
 API_TITLE = "AI Chatbot API"
 
 # ============================================================================

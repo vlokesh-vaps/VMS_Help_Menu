@@ -47,6 +47,7 @@ class RAGConfig(BaseModel):
     similarity_threshold: float = Field(default=0.0, ge=0.0, le=1.0)
     chunk_size: int = Field(default=500, ge=100, le=5000)
     chunk_overlap: int = Field(default=80, ge=0, le=1000)
+    max_context_chars: int = Field(default=3500, ge=500, le=50000)
     retrieval_strategy: str = Field(default="hybrid", pattern="^hybrid$")
 
     @model_validator(mode="after")
@@ -64,6 +65,7 @@ class PerformanceConfig(BaseModel):
     max_history_messages: int = Field(default=6, ge=0, le=50)
     max_history_chars: int = Field(default=4000, ge=0, le=50000)
     request_timeout: int = Field(default=60, ge=1, le=600)
+    max_cache_entries: int = Field(default=200, ge=0, le=100000)
 
 
 class GuardrailConfig(BaseModel):
@@ -129,3 +131,11 @@ class ProvidersResponse(BaseModel):
     """Provider/model choices exposed to the UI."""
 
     providers: list[dict[str, Any]]
+
+
+class KnowledgeBaseSourceUpdate(BaseModel):
+    """Editable fields for one managed knowledge-base source."""
+
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    content: str | None = Field(default=None, max_length=1_000_000)
+    active: bool | None = None

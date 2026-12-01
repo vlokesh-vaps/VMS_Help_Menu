@@ -8,13 +8,12 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from dotenv import load_dotenv
+load_dotenv()
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from langchain_groq import ChatGroq
-
-load_dotenv()
 
 from src.api.schemas import ChatRequest, ChatResponse
 from src.api.admin import require_admin_access, router as admin_router
@@ -24,10 +23,7 @@ from src.config import (
     API_HOST,
     API_PORT,
     API_TITLE,
-    CHAT_MODEL,
     ENABLE_DATASTORE_LOGGING,
-    LLM_MAX_TOKENS,
-    LLM_TEMPERATURE,
     MAX_HISTORY_MESSAGES,
     MAX_SESSION_ENTRIES,
 )
@@ -111,6 +107,7 @@ async def lifespan(app_instance: FastAPI):
 # Initialize FastAPI app with lifespan
 app = FastAPI(title=API_TITLE, lifespan=lifespan)
 app.include_router(admin_router)
+app.include_router(admin_router, prefix="/api")
 
 # Add CORS middleware
 app.add_middleware(
@@ -163,25 +160,35 @@ def _get_resources():
     )
 
 
-@app.get("/")
+@app.get("/api/health")
 def health() -> dict[str, str]:
-    """Health check endpoint."""
+    """Health check endpoint for local and reverse-proxy monitoring."""
     return {"status": "ok"}
 
 
+@app.get("/", include_in_schema=False)
+@app.get("/aichat/", include_in_schema=False)
 @app.get("/chat", include_in_schema=False)
 def chat_ui() -> FileResponse:
     """Serve the chat UI HTML page."""
     return FileResponse(str(_STATIC_DIR / "index.html"))
 
 
+@app.get("/health", include_in_schema=False)
+def legacy_health() -> dict[str, str]:
+    """Preserve the previous health-check URL."""
+    return health()
+
+
 @app.get("/admin", include_in_schema=False, dependencies=[Depends(require_admin_access)])
+@app.get("/aichat/admin", include_in_schema=False, dependencies=[Depends(require_admin_access)])
 def admin_ui() -> FileResponse:
     """Serve the internal AI Control Center UI."""
     return FileResponse(str(_STATIC_DIR / "admin.html"))
 
 
-@app.post("/webhook/chat", response_model=ChatResponse)
+@app.post("/webhook/chat", response_model=ChatResponse, include_in_schema=False)
+@app.post("/api/webhook/chat", response_model=ChatResponse)
 def webhook_chat(payload: ChatRequest, background_tasks: BackgroundTasks) -> ChatResponse:
     """
     Main chat webhook endpoint.
@@ -248,4 +255,10 @@ def run(host: str = API_HOST, port: int = API_PORT, reload: bool = True) -> None
         reload: Enable auto-reload
     """
     import uvicorn
-    uvicorn.run("src.api.app:app", host=host, port=port, reload=reload)
+    uvicorn.run(
+        "src.api.app:app",
+        host=host,
+        port=port,
+        reload=reload,
+        proxy_headers=True,
+    )

@@ -5,16 +5,14 @@
  * Configuration (data attributes on the <script> tag, or window.VAPSChatConfig):
  *   data-api-url       API base URL  (default: window.location.origin)
  *   data-title         Window title  (default: "VMS Help")
- *   data-primary-color Accent colour (default: "#6C5CE7")
+ *   data-primary-color Accent colour (default: "#6366f1")
  *   data-welcome       Welcome msg   (default: "Hi! Ask me anything about VMS IssueManager.")
- *   data-booking-url   Booking link  (default: "")
  *
  * Example:
  *   <script src="/static/widget.js"
- *           data-title="VMS Help"
- *           data-primary-color="#6C5CE7"
- *           data-welcome="Hi! Ask me anything."
- *           data-booking-url="https://vapstech.com/contact"
+ *           data-title="VMS Help Assistant"
+ *           data-primary-color="#6366f1"
+ *           data-welcome="Hi! Ask me anything about VMS IssueManager."
  *           defer></script>
  */
 
@@ -31,11 +29,10 @@
   const attr    = (key, def) => (scriptEl && scriptEl.dataset[key]) || ext[key] || def;
 
   const CFG = {
-    apiUrl:      attr('apiUrl',      window.location.origin),
+    apiUrl:      attr('apiUrl',      '/api'),
     title:       attr('title',       'VMS Help'),
-    primary:     attr('primaryColor','#6C5CE7'),
+    primary:     attr('primaryColor','#6366f1'),
     welcome:     attr('welcome',     'Hi! Ask me anything about VMS IssueManager.'),
-    bookingUrl:  attr('bookingUrl',  ''),
   };
 
   const API_ENDPOINT = CFG.apiUrl.replace(/\/$/, '') + '/webhook/chat';
@@ -103,6 +100,35 @@
       transition:color .15s,background .15s;
     }
     #w-close:hover{background:rgba(255,255,255,.08);color:#F0EEFF;}
+
+    #w-qj-bar{
+      display:flex;gap:6px;padding:6px 12px;background:rgba(255,255,255,.02);
+      border-bottom:1px solid rgba(255,255,255,.07);overflow-x:auto;white-space:nowrap;flex-shrink:0;
+    }
+    #w-qj-bar::-webkit-scrollbar{height:2px;}
+    #w-qj-bar::-webkit-scrollbar-thumb{background:rgba(255,255,255,.12);border-radius:2px;}
+    .w-qj-link{
+      display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:6px;
+      background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);
+      color:#9B8FCE;text-decoration:none;font-size:11px;font-weight:500;transition:all .18s;
+    }
+    .w-qj-link:hover{background:${CFG.primary};border-color:${CFG.primary};color:#fff;transform:translateY(-1px);}
+
+    .w-bubble a[href*="vms.vapstech.com"]{
+      display:inline-flex;align-items:center;gap:5px;padding:5px 11px;margin:4px 0 2px;
+      background:rgba(99,102,241,.18);border:1px solid ${CFG.primary};border-radius:8px;
+      color:#a29bfe;font-weight:600;font-size:12px;text-decoration:none !important;
+      box-shadow:0 2px 8px ${CFG.primary}33;transition:all .2s;
+    }
+    .w-bubble a[href*="vms.vapstech.com"]::before{content:'🚀';font-size:1.05em;}
+    .w-bubble a[href*="vms.vapstech.com"]::after{content:' ↗';font-size:.95em;font-weight:bold;}
+    .w-bubble a[href*="vms.vapstech.com"]:hover{background:${CFG.primary};color:#fff;transform:translateY(-1px);box-shadow:0 4px 14px ${CFG.primary}66;}
+
+    .w-bubble p{margin-bottom:6px;}
+    .w-bubble p:last-child{margin-bottom:0;}
+    .w-bubble ul{margin:4px 0 6px;padding-left:16px;}
+    .w-bubble li{margin-bottom:2px;}
+    .w-bubble code{background:rgba(0,0,0,.3);padding:1px 4px;border-radius:4px;font-family:monospace;font-size:12px;}
 
     #w-msgs{
       flex:1;overflow-y:auto;padding:14px 14px 6px;
@@ -198,14 +224,6 @@
     }
     .w-pill:hover{background:${CFG.primary};border-color:${CFG.primary};color:#fff;}
 
-    .w-book{
-      display:inline-flex;align-items:center;gap:5px;margin-top:8px;
-      padding:6px 13px;border-radius:8px;text-decoration:none;
-      background:rgba(108,92,231,.2);border:1px solid ${CFG.primary}66;
-      color:#a29bfe;font-size:12px;font-family:inherit;transition:all .18s;
-    }
-    .w-book:hover{background:${CFG.primary};color:#fff;}
-
     .w-feedback{display:flex;gap:5px;margin-top:5px;}
     .w-fb-btn{
       background:none;border:1px solid rgba(255,255,255,.09);
@@ -240,6 +258,13 @@
         <div id="w-title">${escW(CFG.title)}</div>
         <button id="w-close" aria-label="Close chat">✕</button>
       </div>
+
+      <nav id="w-qj-bar" aria-label="VMS Quick Navigation">
+        <a href="https://vms.vapstech.com/#/app/ISMDashboard/" target="_blank" rel="noopener noreferrer" class="w-qj-link">📊 Dashboard</a>
+        <a href="https://vms.vapstech.com/#/app/ISM_CommonTask/1" target="_blank" rel="noopener noreferrer" class="w-qj-link">🎫 New Ticket</a>
+        <a href="https://vms.vapstech.com/#/app/ISM_ComplaintsTaskList/1" target="_blank" rel="noopener noreferrer" class="w-qj-link">📋 Complaints</a>
+        <a href="https://vms.vapstech.com/#/app/IVRM_VersionTask_RequestApproval/1" target="_blank" rel="noopener noreferrer" class="w-qj-link">⚙️ Version Tasks</a>
+      </nav>
 
       <div id="w-msgs" role="log" aria-live="polite" aria-label="Chat messages">
         <div class="w-welcome">
@@ -378,10 +403,6 @@
         addSuggestions(data.suggested_questions);
       }
 
-      if (data.booking_url || CFG.bookingUrl) {
-        addBooking(data.booking_url || CFG.bookingUrl, row);
-      }
-
     } catch (err) {
       showTyping(false);
       const msg = err.name === 'AbortError'
@@ -409,7 +430,11 @@
 
     const bubble = document.createElement('div');
     bubble.className = 'w-bubble';
-    bubble.textContent = text;    // textContent = XSS-safe
+    if (role === 'bot') {
+      bubble.innerHTML = renderMarkdown(text);
+    } else {
+      bubble.textContent = text;
+    }
 
     const col = document.createElement('div');
     col.style.cssText = 'display:flex;flex-direction:column;gap:4px;max-width:78%;';
@@ -466,18 +491,6 @@
     $msgs.appendChild(wrap);
   }
 
-  function addBooking(url, parentRow) {
-    const a = document.createElement('a');
-    a.className = 'w-book';
-    a.href = url;
-    a.target = '_blank';
-    a.rel = 'noopener noreferrer';
-    a.setAttribute('aria-label', 'Book a demo (opens in new tab)');
-    a.textContent = '📅 Book a Demo';
-    parentRow.querySelector('div > .w-bubble')?.after(a);
-    if (!parentRow.querySelector('.w-book')) parentRow.appendChild(a);
-  }
-
   function buildFeedback(msgId) {
     const wrap = document.createElement('div');
     wrap.className = 'w-feedback';
@@ -526,6 +539,32 @@
 
   function scrollBot() {
     requestAnimationFrame(() => $msgs.scrollTo({ top: $msgs.scrollHeight, behavior: 'smooth' }));
+  }
+
+  function renderMarkdown(text) {
+    if (!text) return '';
+    let esc = escW(text);
+    esc = esc.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+    esc = esc.replace(/`([^`]+)`/g, '<code>$1</code>');
+    esc = esc.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+    esc = esc.replace(/(^|[^"])((https?:\/\/vms\.vapstech\.com\/[^\s<]+))/g, '$1<a href="$2" target="_blank" rel="noopener noreferrer">Open in VMS</a>');
+
+    const lines = esc.split('\n');
+    let html = '';
+    let inList = false;
+
+    lines.forEach(line => {
+      const trimmed = line.trim();
+      if (trimmed.startsWith('* ') || trimmed.startsWith('- ')) {
+        if (!inList) { html += '<ul>'; inList = true; }
+        html += `<li>${trimmed.substring(2)}</li>`;
+      } else {
+        if (inList) { html += '</ul>'; inList = false; }
+        if (trimmed) html += `<p>${line}</p>`;
+      }
+    });
+    if (inList) html += '</ul>';
+    return html;
   }
 
   function escW(s) {

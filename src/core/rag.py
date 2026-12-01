@@ -35,6 +35,7 @@ from src.core.retrievers import (
     load_bm25_index,
 )
 from src.core.tools import call_time_tool
+from src.core.vms_routes import normalize_vms_links_in_text
 from src.storage.cache import get_cached_answer, update_cache
 from src.storage.vector_db import load_vector_store
 from src.utils.logging import log_error, log_step
@@ -67,12 +68,19 @@ def format_context_docs(docs: list[Document]) -> str:
     Returns:
         Formatted context string bounded by MAX_CONTEXT_CHARS
     """
+    context_limit = MAX_CONTEXT_CHARS
+    try:
+        from src.admin.config_service import load_config
+
+        context_limit = load_config().rag.max_context_chars
+    except (OSError, ValueError):
+        pass
     context_parts: list[str] = []
     current_length = 0
     for doc in docs:
         page = doc.metadata.get("page", "unknown")
         part = f"[Page {page}]\n{doc.page_content}"
-        if current_length + len(part) > MAX_CONTEXT_CHARS:
+        if current_length + len(part) > context_limit:
             break
         context_parts.append(part)
         current_length += len(part)
@@ -211,7 +219,7 @@ def answer_question(
         log_step("BM25_SEARCH", latency="0ms", hits=0, source="cache")
         log_step("SEARCH_DONE", latency="0ms", hits=0, source="cache")
         log_step("LLM_RESPONSE", latency="0ms", source="cache")
-        return cached_answer
+        return normalize_vms_links_in_text(cached_answer)
 
     if cached_answer:
         log_step("CACHE_BYPASS", route=route, reason="low_confidence_answer")
@@ -222,7 +230,7 @@ def answer_question(
     if route == "small_talk":
         answer = active_response_text(
             "greeting_prompt",
-            "Hello! How can I assist you today with the VMS IssueManager platform?",
+            "Hello! How can I assist you today with the VMS platform?",
         )
         if cache_enabled:
             update_cache(cache, question, answer, route)
@@ -244,6 +252,7 @@ def answer_question(
             "chat_history": lc_messages,
         })
         answer = raw_answer.strip() if isinstance(raw_answer, str) else str(raw_answer).strip()
+        answer = normalize_vms_links_in_text(answer)
         llm_latency_ms = int((time.perf_counter() - llm_start) * 1000)
 
         log_step("VECTOR_SEARCH", latency="0ms", hits=0, source="bypass")
@@ -279,6 +288,7 @@ def answer_question(
         "chat_history": lc_messages,
     })
     answer = raw_answer.strip() if isinstance(raw_answer, str) else str(raw_answer).strip()
+    answer = normalize_vms_links_in_text(answer)
     llm_latency_ms = int((time.perf_counter() - llm_start) * 1000)
     log_step("LLM_RESPONSE", latency=f"{llm_latency_ms}ms")
 

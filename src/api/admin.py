@@ -7,18 +7,20 @@ import hashlib
 import hmac
 from typing import Any
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Request, Response, UploadFile, status
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from langchain_groq import ChatGroq
 
 from src.admin.config_service import load_config, update_config, validate_config
 from src.admin.health_service import check_health
+from src.admin.knowledge_service import add_text_content, delete_source, get_source, load_sources, save_upload, set_source_active, update_source
 from src.admin.provider_service import supported_providers
 from src.admin.schemas import (
     AdminConfig,
     AdminConfigUpdate,
     ConfigTestRequest,
     ConfigValidationRequest,
+    KnowledgeBaseSourceUpdate,
     ProvidersResponse,
 )
 from src.config import (
@@ -27,6 +29,8 @@ from src.config import (
     ADMIN_SESSION_TTL_SECONDS,
     ADMIN_TOKEN,
     ADMIN_USERNAME,
+    CACHE_FILE,
+    PERSIST_DIRECTORY,
 )
 from src.core.rag import answer_question
 from src.core.retrievers import create_ensemble_retriever
@@ -93,6 +97,8 @@ def require_admin_access(
             )
     elif ADMIN_TOKEN and not secrets.compare_digest(x_admin_token or "", ADMIN_TOKEN):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid admin token")
+    elif not (ADMIN_USERNAME and ADMIN_PASSWORD) and not ADMIN_TOKEN:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Admin authentication is not configured")
 
     if _session_secret():
         issued_at = str(int(time.time()))
@@ -218,3 +224,134 @@ def get_admin_health(request: Request) -> dict[str, object]:
     except ValueError:
         config = None
     return check_health(request.app.state, config)
+
+
+@router.get("/knowledge-base")
+def get_knowledge_base_status() -> dict[str, object]:
+    """Return document metadata used by the Knowledge Base panel."""
+    sources = load_sources()
+    return {"sources": sources, "active_count": sum(1 for source in sources if source.get("active")), "total_count": len(sources), "vector_db_exists": PERSIST_DIRECTORY.exists()}
+
+
+@router.post("/knowledge-base/upload")
+async def upload_knowledge_base(file: UploadFile = File(...)) -> dict[str, object]:
+    """Add a PDF, DOCX, FAQ/FNQ, text, or Markdown source."""
+    try:
+        source = save_upload(file.filename or "knowledge-source.txt", await file.read())
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    log_step("ADMIN_KB_UPLOADED", filename=file.filename, source_id=source["id"])
+    return {**get_knowledge_base_status(), "source": source}
+
+
+@router.post("/knowledge-base/text")
+def add_knowledge_text(name: str = Form("admin-content"), content: str = Form(...), active: bool = Form(True)) -> dict[str, object]:
+    """Add administrator-entered FAQ or plain-text content."""
+    try:
+        source = add_text_content(name, content, active)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {**get_knowledge_base_status(), "source": source}
+
+
+@router.patch("/knowledge-base/{source_id}")
+def toggle_knowledge_source(source_id: str, active: bool = Form(...)) -> dict[str, object]:
+    """Toggle whether a source participates in the next rebuild."""
+    try:
+        source = set_source_active(source_id, active)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Knowledge-base source not found") from exc
+    return {**get_knowledge_base_status(), "source": source}
+
+
+@router.get("/knowledge-base/{source_id}")
+def read_knowledge_source(source_id: str) -> dict[str, object]:
+    """Read one source and editable text content when applicable."""
+    try:
+        return get_source(source_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Knowledge-base source not found") from exc
+
+
+@router.put("/knowledge-base/{source_id}")
+def edit_knowledge_source(source_id: str, payload: KnowledgeBaseSourceUpdate) -> dict[str, object]:
+    """Update a source name, text content, or active state."""
+    try:
+        source = update_source(source_id, payload.name, payload.content, payload.active)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Knowledge-base source not found") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {**get_knowledge_base_status(), "source": source}
+
+
+@router.delete("/knowledge-base/{source_id}")
+def remove_knowledge_source(source_id: str) -> dict[str, object]:
+    """Delete an uploaded source from the managed source registry."""
+    try:
+        delete_source(source_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Knowledge-base source not found") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return get_knowledge_base_status()
+
+
+@router.post("/knowledge-base/rebuild")
+def rebuild_knowledge_base(request: Request) -> dict[str, object]:
+    """Rebuild Chroma/BM25 from active sources and refresh live app state."""
+    if not load_sources():
+        raise HTTPException(status_code=422, detail="No knowledge-base sources are configured")
+    try:
+        from scripts.build_kb import build_vector_store
+        from src.core.retrievers import load_bm25_index
+        from src.storage.vector_db import load_vector_store
+
+        build_vector_store()
+        request.app.state.vector_db = load_vector_store()
+        request.app.state.bm25_index = load_bm25_index(request.app.state.vector_db)
+        config = load_config()
+        request.app.state.ensemble_retriever = create_ensemble_retriever(
+            request.app.state.vector_db, request.app.state.bm25_index,
+            vector_top_k=config.rag.vector_top_k, bm25_top_k=config.rag.bm25_top_k,
+            final_top_k=config.rag.final_top_k,
+        )
+        log_step("ADMIN_KB_REBUILT")
+        return {**get_knowledge_base_status(), "rebuilt": True}
+    except Exception as exc:
+        log_error("ADMIN_KB_REBUILD_FAILED", exc)
+        raise HTTPException(status_code=503, detail="Knowledge base rebuild failed") from exc
+
+
+@router.get("/cache")
+def get_cache_status(request: Request) -> dict[str, object]:
+    """Return cache counts and configured limits without exposing cached answers."""
+    cache = getattr(request.app.state, "cache", {}) or {}
+    try:
+        max_entries = load_config().performance.max_cache_entries
+    except ValueError:
+        max_entries = 200
+    return {"entries": len(cache), "max_entries": max_entries, "file": str(CACHE_FILE), "exists": CACHE_FILE.exists()}
+
+
+@router.delete("/cache")
+def clear_cache(request: Request) -> dict[str, object]:
+    """Clear in-memory and persisted response cache."""
+    request.app.state.cache = {}
+    if CACHE_FILE.exists():
+        CACHE_FILE.unlink()
+    log_step("ADMIN_CACHE_CLEARED")
+    return {"cleared": True, "entries": 0}
+
+
+@router.get("/security")
+def get_security_status() -> dict[str, object]:
+    """Expose safe security metadata; credential values are never returned."""
+    return {
+        "username_configured": bool(ADMIN_USERNAME),
+        "password_configured": bool(ADMIN_PASSWORD),
+        "auth_mode": "basic_session" if ADMIN_USERNAME and ADMIN_PASSWORD else ("legacy_token" if ADMIN_TOKEN else "not_configured"),
+        "session_ttl_seconds": ADMIN_SESSION_TTL_SECONDS,
+        "cookie_secure": ADMIN_COOKIE_SECURE,
+        "password_management": "Set ADMIN_PASSWORD in .env and restart the service.",
+    }

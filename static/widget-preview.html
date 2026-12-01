@@ -1,0 +1,1119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>VMS Chatbot Widget - Deep-Linking Preview</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      margin: 0;
+      padding: 40px;
+      background: #0f172a;
+      color: #e2e8f0;
+      min-height: 100vh;
+      box-sizing: border-box;
+    }
+    .demo-container {
+      max-width: 800px;
+      margin: 0 auto;
+      background: #1e293b;
+      padding: 32px;
+      border-radius: 16px;
+      border: 1px solid #334155;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+    }
+    h1 {
+      margin-top: 0;
+      color: #38bdf8;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    p {
+      line-height: 1.6;
+      color: #94a3b8;
+    }
+    .badge {
+      display: inline-block;
+      padding: 4px 10px;
+      background: #0284c7;
+      color: #ffffff;
+      border-radius: 9999px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .info-card {
+      background: #0f172a;
+      border-left: 4px solid #38bdf8;
+      padding: 16px;
+      border-radius: 0 8px 8px 0;
+      margin: 20px 0;
+    }
+    code {
+      background: #334155;
+      color: #f1f5f9;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="demo-container">
+    <span class="badge">VMS Portal Deep-Linking Preview</span>
+    <h1>🤖 VMS IssueManager Chatbot Widget Demo</h1>
+    <p>This is a live test page demonstrating how the floating VMS Chatbot icon and modal integrate with <strong>1-click VMS deep links</strong> (e.g. <code>https://vms.vapstech.com/#/app/...</code>).</p>
+    
+    <div class="info-card">
+      <strong>✨ Look at the bottom-right corner!</strong><br>
+      Click on the floating launcher button to open the VMS Help Assistant. Notice:
+      <ul>
+        <li><strong>VMS Quick Jump Bar:</strong> 1-click direct links at the top of the chat (Dashboard, Ticket, Complaints, Version Tasks).</li>
+        <li><strong>Interactive Action Badges:</strong> When the bot provides a link, it renders as a glowing <code>🚀 Open in VMS ↗</code> button.</li>
+        <li>Try asking: <em>"How do I create a ticket in VMS?"</em> or <em>"Where is the ISM dashboard?"</em></li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- ================================================================= -->
+  <!-- VMS CHATBOT FLOATING WIDGET (Self-Contained Snippet Starts Here) -->
+  <!-- ================================================================= -->
+  <div id="vms-chatbot-container">
+    <!-- Floating Launcher Button (FAB) -->
+    <button id="vms-chat-launcher" class="vms-launcher" aria-label="Open VMS Help Chat" title="Open VMS Help Chat">
+      <div class="vms-launcher-pulse"></div>
+      <span class="vms-launcher-badge"></span>
+      <!-- Chat Icon SVG -->
+      <svg class="vms-icon vms-icon-chat" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+      </svg>
+      <!-- Close Icon SVG -->
+      <svg class="vms-icon vms-icon-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="18" y1="6" x2="6" y2="18"></line>
+        <line x1="6" y1="6" x2="18" y2="18"></line>
+      </svg>
+    </button>
+
+    <!-- Welcome Tooltip Callout -->
+    <div id="vms-chat-tooltip" class="vms-tooltip">
+      <span>Need help with VMS? Ask me!</span>
+      <button id="vms-tooltip-close" aria-label="Dismiss">&times;</button>
+    </div>
+
+    <!-- Floating Chat Window / Modal -->
+    <div id="vms-chat-window" class="vms-window" role="dialog" aria-modal="true" aria-labelledby="vms-header-title">
+      <!-- Chat Header -->
+      <header class="vms-header">
+        <div class="vms-header-left">
+          <div class="vms-header-avatar">
+            <span>🤖</span>
+            <span class="vms-avatar-status"></span>
+          </div>
+          <div class="vms-header-titles">
+            <h3 id="vms-header-title" class="vms-title">VMS Help Assistant</h3>
+            <span class="vms-subtitle">IssueManager Knowledge Base</span>
+          </div>
+        </div>
+        <div class="vms-header-actions">
+          <button id="vms-new-chat-btn" class="vms-action-btn" title="Start New Conversation" aria-label="Reset chat">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"></path>
+              <path d="M21 3v5h-5"></path>
+              <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"></path>
+              <path d="M3 21v-5h5"></path>
+            </svg>
+          </button>
+          <button id="vms-close-btn" class="vms-action-btn" title="Close Chat" aria-label="Close chat">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- VMS Quick Jump Direct Navigation Bar -->
+      <nav class="vms-quick-jump-bar" aria-label="VMS Quick Navigation">
+        <div class="vms-qj-scroll">
+          <a href="https://vms.vapstech.com/#/app/ISMDashboard/" target="_blank" rel="noopener noreferrer" class="vms-qj-link" title="Open ISM Dashboard">
+            <span class="vms-qj-icon">📊</span> Dashboard
+          </a>
+          <a href="https://vms.vapstech.com/#/app/ISM_CommonTask/1" target="_blank" rel="noopener noreferrer" class="vms-qj-link" title="Create Ticket in VMS">
+            <span class="vms-qj-icon">🎫</span> Create Ticket
+          </a>
+          <a href="https://vms.vapstech.com/#/app/ISM_ComplaintsTaskList/1" target="_blank" rel="noopener noreferrer" class="vms-qj-link" title="View Complaints List">
+            <span class="vms-qj-icon">📋</span> Complaints
+          </a>
+          <a href="https://vms.vapstech.com/#/app/IVRM_VersionTask_RequestApproval/1" target="_blank" rel="noopener noreferrer" class="vms-qj-link" title="Version Task Approval">
+            <span class="vms-qj-icon">⚙️</span> Version Tasks
+          </a>
+          <a href="https://vms.vapstech.com/#/app/ISM_UserRoleAssignment/1" target="_blank" rel="noopener noreferrer" class="vms-qj-link" title="User Role Assignment">
+            <span class="vms-qj-icon">👥</span> Roles
+          </a>
+        </div>
+      </nav>
+
+      <!-- Chat Messages Container -->
+      <div id="vms-messages-container" class="vms-messages" role="log" aria-live="polite">
+        <!-- Initial Welcome Banner -->
+        <div class="vms-welcome-banner">
+          <div class="vms-welcome-icon">📘</div>
+          <h4>Welcome to VMS Help!</h4>
+          <p>I am your AI assistant grounded strictly in the official VMS IssueManager knowledge base.</p>
+          <div class="vms-suggestions-label">Popular Topics:</div>
+          <div class="vms-suggestions-chips">
+            <button class="vms-chip" data-query="How do I create a new ticket in VMS?">🎫 Create Ticket</button>
+            <button class="vms-chip" data-query="Where is the ISM dashboard and how do I open it?">📊 ISM Dashboard</button>
+            <button class="vms-chip" data-query="How do I view and filter the complaints list?">📋 Complaints List</button>
+            <button class="vms-chip" data-query="How do I approve a version task request?">⚙️ Version Tasks</button>
+          </div>
+        </div>
+        <!-- Dynamic conversation rows appended here -->
+      </div>
+
+      <!-- Typing Indicator -->
+      <div id="vms-typing-indicator" class="vms-typing-row" aria-label="Assistant is typing" style="display: none;">
+        <div class="vms-msg-avatar">🤖</div>
+        <div class="vms-typing-bubble">
+          <span class="vms-dot"></span>
+          <span class="vms-dot"></span>
+          <span class="vms-dot"></span>
+        </div>
+      </div>
+
+      <!-- Input Area -->
+      <footer class="vms-footer">
+        <form id="vms-chat-form" class="vms-chat-form" novalidate>
+          <textarea
+            id="vms-chat-input"
+            class="vms-input"
+            rows="1"
+            placeholder="Ask about VMS IssueManager..."
+            aria-label="Message input. Press Enter to send, Shift+Enter for new line."
+            maxlength="1500"
+          ></textarea>
+          <button id="vms-send-btn" type="submit" class="vms-send-btn" aria-label="Send message" disabled>
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="22" y1="2" x2="11" y2="13"></line>
+              <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+            </svg>
+          </button>
+        </form>
+        <div class="vms-footer-note">Press <kbd>Enter</kbd> to send &bull; Grounded in VMS Knowledge Base</div>
+      </footer>
+    </div>
+  </div>
+
+  <!-- Widget Styles (Scoped with #vms-chatbot-container prefix) -->
+  <style>
+    #vms-chatbot-container {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --vms-primary: #6366f1;
+      --vms-primary-hover: #4f46e5;
+      --vms-primary-glow: rgba(99, 102, 241, 0.4);
+      --vms-bg-card: #1e1e2f;
+      --vms-bg-body: #131322;
+      --vms-bg-input: #27273f;
+      --vms-border: rgba(255, 255, 255, 0.1);
+      --vms-text-light: #f8fafc;
+      --vms-text-muted: #94a3b8;
+      --vms-bot-bubble: #27273f;
+      --vms-user-bubble: #6366f1;
+      --vms-radius: 16px;
+    }
+
+    /* ── Floating Launcher Button (FAB) ── */
+    #vms-chatbot-container .vms-launcher {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      width: 60px;
+      height: 60px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--vms-primary), #818cf8);
+      border: none;
+      color: #ffffff;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 8px 24px var(--vms-primary-glow), 0 4px 10px rgba(0, 0, 0, 0.3);
+      z-index: 999998;
+      transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.25s ease;
+      outline: none;
+    }
+    #vms-chatbot-container .vms-launcher:hover {
+      transform: scale(1.08);
+      box-shadow: 0 12px 30px var(--vms-primary-glow), 0 6px 14px rgba(0, 0, 0, 0.4);
+    }
+    #vms-chatbot-container .vms-launcher:active {
+      transform: scale(0.95);
+    }
+
+    /* Pulse animation behind the icon */
+    #vms-chatbot-container .vms-launcher-pulse {
+      position: absolute;
+      width: 100%;
+      height: 100%;
+      border-radius: 50%;
+      background: inherit;
+      opacity: 0.5;
+      animation: vms-pulse 2.2s infinite cubic-bezier(0.24, 0, 0.38, 1);
+      z-index: -1;
+    }
+    @keyframes vms-pulse {
+      0% { transform: scale(1); opacity: 0.6; }
+      70% { transform: scale(1.4); opacity: 0; }
+      100% { transform: scale(1.4); opacity: 0; }
+    }
+
+    /* Online Green Dot */
+    #vms-chatbot-container .vms-launcher-badge {
+      position: absolute;
+      top: 2px;
+      right: 2px;
+      width: 13px;
+      height: 13px;
+      background: #10b981;
+      border: 2px solid #131322;
+      border-radius: 50%;
+    }
+
+    /* Launcher Icon Transitions */
+    #vms-chatbot-container .vms-icon {
+      width: 26px;
+      height: 26px;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+    #vms-chatbot-container .vms-icon-close {
+      display: none;
+    }
+    #vms-chatbot-container .vms-launcher.vms-open .vms-icon-chat {
+      display: none;
+    }
+    #vms-chatbot-container .vms-launcher.vms-open .vms-icon-close {
+      display: block;
+    }
+
+    /* ── Tooltip Callout ── */
+    #vms-chatbot-container .vms-tooltip {
+      position: fixed;
+      bottom: 96px;
+      right: 24px;
+      background: #1e1e2f;
+      color: #f8fafc;
+      padding: 10px 14px;
+      border-radius: 12px;
+      font-size: 13px;
+      border: 1px solid var(--vms-border);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      z-index: 999997;
+      animation: vms-fade-in 0.3s ease;
+    }
+    #vms-chatbot-container .vms-tooltip button {
+      background: none;
+      border: none;
+      color: #94a3b8;
+      cursor: pointer;
+      font-size: 16px;
+      line-height: 1;
+      padding: 0 2px;
+    }
+    #vms-chatbot-container .vms-tooltip button:hover {
+      color: #f8fafc;
+    }
+
+    /* ── Floating Chat Window ── */
+    #vms-chatbot-container .vms-window {
+      position: fixed;
+      bottom: 96px;
+      right: 24px;
+      width: 390px;
+      max-width: calc(100vw - 32px);
+      height: 620px;
+      max-height: calc(100vh - 120px);
+      background: var(--vms-bg-body);
+      border: 1px solid var(--vms-border);
+      border-radius: 20px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+      display: flex;
+      flex-direction: column;
+      z-index: 999999;
+      overflow: hidden;
+      opacity: 0;
+      transform: scale(0.92) translateY(24px);
+      pointer-events: none;
+      transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.22s ease;
+    }
+    #vms-chatbot-container .vms-window.vms-open {
+      opacity: 1;
+      transform: scale(1) translateY(0);
+      pointer-events: auto;
+    }
+
+    /* ── Header ── */
+    #vms-chatbot-container .vms-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 13px 16px;
+      background: var(--vms-bg-card);
+      border-bottom: 1px solid var(--vms-border);
+    }
+    #vms-chatbot-container .vms-header-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    #vms-chatbot-container .vms-header-avatar {
+      position: relative;
+      width: 36px;
+      height: 36px;
+      background: linear-gradient(135deg, var(--vms-primary), #818cf8);
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+    }
+    #vms-chatbot-container .vms-avatar-status {
+      position: absolute;
+      bottom: -2px;
+      right: -2px;
+      width: 10px;
+      height: 10px;
+      background: #10b981;
+      border: 2px solid var(--vms-bg-card);
+      border-radius: 50%;
+    }
+    #vms-chatbot-container .vms-title {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--vms-text-light);
+    }
+    #vms-chatbot-container .vms-subtitle {
+      font-size: 11px;
+      color: var(--vms-text-muted);
+    }
+    #vms-chatbot-container .vms-header-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    #vms-chatbot-container .vms-action-btn {
+      background: transparent;
+      border: none;
+      color: var(--vms-text-muted);
+      cursor: pointer;
+      padding: 6px;
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.15s, color 0.15s;
+    }
+    #vms-chatbot-container .vms-action-btn:hover {
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--vms-text-light);
+    }
+
+    /* ── VMS Quick Jump Bar ── */
+    #vms-chatbot-container .vms-quick-jump-bar {
+      background: rgba(255, 255, 255, 0.03);
+      border-bottom: 1px solid var(--vms-border);
+      padding: 7px 12px;
+      overflow-x: auto;
+      white-space: nowrap;
+    }
+    #vms-chatbot-container .vms-quick-jump-bar::-webkit-scrollbar {
+      height: 3px;
+    }
+    #vms-chatbot-container .vms-quick-jump-bar::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.12);
+      border-radius: 4px;
+    }
+    #vms-chatbot-container .vms-qj-scroll {
+      display: inline-flex;
+      gap: 6px;
+    }
+    #vms-chatbot-container .vms-qj-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--vms-border);
+      color: #cbd5e1;
+      text-decoration: none;
+      font-size: 11px;
+      font-weight: 500;
+      transition: all 0.18s ease;
+    }
+    #vms-chatbot-container .vms-qj-link:hover {
+      background: rgba(99, 102, 241, 0.25);
+      border-color: var(--vms-primary);
+      color: #ffffff;
+      transform: translateY(-1px);
+    }
+
+    /* ── Messages Container ── */
+    #vms-chatbot-container .vms-messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      scroll-behavior: smooth;
+    }
+    #vms-chatbot-container .vms-messages::-webkit-scrollbar {
+      width: 5px;
+    }
+    #vms-chatbot-container .vms-messages::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.15);
+      border-radius: 10px;
+    }
+
+    /* Welcome Banner */
+    #vms-chatbot-container .vms-welcome-banner {
+      background: var(--vms-bg-card);
+      border: 1px solid var(--vms-border);
+      border-radius: 14px;
+      padding: 16px;
+      text-align: center;
+      margin-bottom: 6px;
+      animation: vms-fade-in 0.3s ease;
+    }
+    #vms-chatbot-container .vms-welcome-icon {
+      font-size: 32px;
+      margin-bottom: 6px;
+    }
+    #vms-chatbot-container .vms-welcome-banner h4 {
+      margin: 0 0 6px;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--vms-text-light);
+    }
+    #vms-chatbot-container .vms-welcome-banner p {
+      margin: 0 0 12px;
+      font-size: 12px;
+      line-height: 1.5;
+      color: var(--vms-text-muted);
+    }
+    #vms-chatbot-container .vms-suggestions-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      font-weight: 600;
+      color: #818cf8;
+      margin-bottom: 8px;
+    }
+    #vms-chatbot-container .vms-suggestions-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      justify-content: center;
+    }
+    #vms-chatbot-container .vms-chip {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--vms-border);
+      border-radius: 20px;
+      padding: 5px 12px;
+      font-size: 11.5px;
+      color: var(--vms-text-light);
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+    #vms-chatbot-container .vms-chip:hover {
+      background: var(--vms-primary);
+      border-color: var(--vms-primary);
+      transform: translateY(-1px);
+    }
+
+    /* Message Rows */
+    #vms-chatbot-container .vms-msg-row {
+      display: flex;
+      align-items: flex-end;
+      gap: 8px;
+      animation: vms-slide-up 0.22s ease both;
+    }
+    #vms-chatbot-container .vms-msg-row.vms-user {
+      flex-direction: row-reverse;
+    }
+    #vms-chatbot-container .vms-msg-avatar {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: var(--vms-primary);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      flex-shrink: 0;
+    }
+    #vms-chatbot-container .vms-msg-bubble {
+      max-width: 84%;
+      padding: 10px 14px;
+      border-radius: var(--vms-radius);
+      font-size: 13px;
+      line-height: 1.55;
+      word-break: break-word;
+    }
+    #vms-chatbot-container .vms-msg-row.vms-bot .vms-msg-bubble {
+      background: var(--vms-bot-bubble);
+      border: 1px solid var(--vms-border);
+      border-bottom-left-radius: 4px;
+      color: var(--vms-text-light);
+    }
+    #vms-chatbot-container .vms-msg-row.vms-user .vms-msg-bubble {
+      background: linear-gradient(135deg, var(--vms-primary), #4f46e5);
+      border-bottom-right-radius: 4px;
+      color: #ffffff;
+    }
+    #vms-chatbot-container .vms-msg-bubble.vms-error {
+      background: rgba(239, 68, 68, 0.15);
+      border: 1px solid rgba(239, 68, 68, 0.4);
+      color: #fca5a5;
+    }
+    #vms-chatbot-container .vms-retry-btn {
+      display: inline-block;
+      margin-top: 6px;
+      background: rgba(239, 68, 68, 0.2);
+      border: 1px solid rgba(239, 68, 68, 0.4);
+      color: #fca5a5;
+      padding: 3px 8px;
+      border-radius: 4px;
+      font-size: 11px;
+      cursor: pointer;
+    }
+
+    /* ── VMS Direct Navigation Action Badges inside Chat Bubbles ── */
+    #vms-chatbot-container .vms-msg-bubble a[href*="vms.vapstech.com"] {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 12px;
+      margin: 5px 0 3px;
+      background: rgba(99, 102, 241, 0.16);
+      border: 1px solid rgba(99, 102, 241, 0.5);
+      border-radius: 8px;
+      color: #a5b4fc;
+      font-weight: 600;
+      font-size: 12px;
+      text-decoration: none !important;
+      transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+      box-shadow: 0 2px 8px rgba(99, 102, 241, 0.15);
+    }
+    #vms-chatbot-container .vms-msg-bubble a[href*="vms.vapstech.com"]::before {
+      content: '🚀';
+      font-size: 1.05em;
+    }
+    #vms-chatbot-container .vms-msg-bubble a[href*="vms.vapstech.com"]::after {
+      content: ' ↗';
+      font-size: 0.95em;
+      font-weight: bold;
+    }
+    #vms-chatbot-container .vms-msg-bubble a[href*="vms.vapstech.com"]:hover {
+      background: var(--vms-primary);
+      color: #ffffff;
+      border-color: var(--vms-primary);
+      transform: translateY(-1px);
+      box-shadow: 0 4px 14px var(--vms-primary-glow);
+    }
+
+    /* Generic markdown inside bubbles */
+    #vms-chatbot-container .vms-msg-bubble p {
+      margin: 0 0 6px;
+    }
+    #vms-chatbot-container .vms-msg-bubble p:last-child {
+      margin-bottom: 0;
+    }
+    #vms-chatbot-container .vms-msg-bubble ul, #vms-chatbot-container .vms-msg-bubble ol {
+      margin: 4px 0 6px;
+      padding-left: 18px;
+    }
+    #vms-chatbot-container .vms-msg-bubble li {
+      margin-bottom: 3px;
+    }
+    #vms-chatbot-container .vms-msg-bubble code {
+      background: rgba(0, 0, 0, 0.3);
+      padding: 1px 4px;
+      border-radius: 4px;
+      font-family: monospace;
+      font-size: 12px;
+    }
+    #vms-chatbot-container .vms-msg-bubble a {
+      color: #93c5fd;
+      text-decoration: underline;
+    }
+
+    /* ── Typing Indicator ── */
+    #vms-chatbot-container .vms-typing-row {
+      display: flex;
+      align-items: flex-end;
+      gap: 8px;
+      padding: 0 16px 8px;
+    }
+    #vms-chatbot-container .vms-typing-bubble {
+      background: var(--vms-bot-bubble);
+      border: 1px solid var(--vms-border);
+      border-radius: 14px;
+      border-bottom-left-radius: 4px;
+      padding: 8px 14px;
+      display: flex;
+      gap: 4px;
+      align-items: center;
+    }
+    #vms-chatbot-container .vms-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--vms-primary);
+      animation: vms-bounce 1.3s infinite ease-in-out;
+    }
+    #vms-chatbot-container .vms-dot:nth-child(2) { animation-delay: 0.18s; }
+    #vms-chatbot-container .vms-dot:nth-child(3) { animation-delay: 0.36s; }
+    @keyframes vms-bounce {
+      0%, 80%, 100% { transform: translateY(0); opacity: 0.4; }
+      40% { transform: translateY(-6px); opacity: 1; }
+    }
+
+    /* ── Footer / Input ── */
+    #vms-chatbot-container .vms-footer {
+      padding: 12px 14px;
+      background: var(--vms-bg-card);
+      border-top: 1px solid var(--vms-border);
+    }
+    #vms-chatbot-container .vms-chat-form {
+      display: flex;
+      align-items: flex-end;
+      gap: 8px;
+    }
+    #vms-chatbot-container .vms-input {
+      flex: 1;
+      background: var(--vms-bg-input);
+      border: 1px solid var(--vms-border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-size: 13px;
+      color: var(--vms-text-light);
+      font-family: inherit;
+      resize: none;
+      outline: none;
+      max-height: 90px;
+      min-height: 40px;
+      line-height: 1.4;
+      transition: border-color 0.2s;
+    }
+    #vms-chatbot-container .vms-input:focus {
+      border-color: var(--vms-primary);
+    }
+    #vms-chatbot-container .vms-input::placeholder {
+      color: #64748b;
+    }
+    #vms-chatbot-container .vms-send-btn {
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
+      background: var(--vms-primary);
+      border: none;
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background 0.18s, transform 0.1s;
+    }
+    #vms-chatbot-container .vms-send-btn:hover:not(:disabled) {
+      background: var(--vms-primary-hover);
+    }
+    #vms-chatbot-container .vms-send-btn:active:not(:disabled) {
+      transform: scale(0.95);
+    }
+    #vms-chatbot-container .vms-send-btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+    #vms-chatbot-container .vms-footer-note {
+      font-size: 10.5px;
+      color: #64748b;
+      text-align: center;
+      margin-top: 6px;
+    }
+
+    /* Animations */
+    @keyframes vms-slide-up {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes vms-fade-in {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+
+    /* Mobile full-width override */
+    @media (max-width: 480px) {
+      #vms-chatbot-container .vms-window {
+        bottom: 0;
+        right: 0;
+        width: 100vw;
+        height: 100dvh;
+        max-height: 100dvh;
+        border-radius: 0;
+      }
+      #vms-chatbot-container .vms-launcher {
+        bottom: 16px;
+        right: 16px;
+      }
+      #vms-chatbot-container .vms-tooltip {
+        bottom: 84px;
+        right: 16px;
+      }
+    }
+  </style>
+
+  <!-- Widget Client Logic -->
+  <script>
+    (function () {
+      'use strict';
+
+      // ── CONFIGURATION & CANONICAL ROUTES ──
+      const CONFIG = {
+        apiUrl: '/api',
+        sessionKey: 'vms_widget_session_id',
+        historyKey: 'vms_widget_history',
+        tooltipKey: 'vms_widget_tooltip_dismissed',
+        timeoutMs: 35000,
+        // Canonical VMS Route Catalog for client-side deep link auto-repair
+        vmsRoutes: {
+          'ISMDashboard': 'https://vms.vapstech.com/#/app/ISMDashboard/',
+          'ISM_CommonTask': 'https://vms.vapstech.com/#/app/ISM_CommonTask/1',
+          'ISM_ComplaintsTaskList': 'https://vms.vapstech.com/#/app/ISM_ComplaintsTaskList/1',
+          'IVRM_VersionTask_RequestApproval': 'https://vms.vapstech.com/#/app/IVRM_VersionTask_RequestApproval/1',
+          'ISM_ClientMaster': 'https://vms.vapstech.com/#/app/ISM_ClientMaster/1',
+          'ISM_ProjectMaster': 'https://vms.vapstech.com/#/app/ISM_ProjectMaster/1',
+          'ISM_ModuleMaster': 'https://vms.vapstech.com/#/app/ISM_ModuleMaster/1',
+          'ISM_UserRoleAssignment': 'https://vms.vapstech.com/#/app/ISM_UserRoleAssignment/1',
+          'ISM_IssueTracking': 'https://vms.vapstech.com/#/app/ISM_IssueTracking/1',
+          'ISM_TaskReassignment': 'https://vms.vapstech.com/#/app/ISM_TaskReassignment/1',
+          'ISM_Reports': 'https://vms.vapstech.com/#/app/ISM_Reports/1'
+        }
+      };
+
+      // ── DOM ELEMENTS ──
+      const $launcher    = document.getElementById('vms-chat-launcher');
+      const $window      = document.getElementById('vms-chat-window');
+      const $closeBtn    = document.getElementById('vms-close-btn');
+      const $newChatBtn  = document.getElementById('vms-new-chat-btn');
+      const $tooltip     = document.getElementById('vms-chat-tooltip');
+      const $tooltipClose= document.getElementById('vms-tooltip-close');
+      const $messages    = document.getElementById('vms-messages-container');
+      const $typing      = document.getElementById('vms-typing-indicator');
+      const $form        = document.getElementById('vms-chat-form');
+      const $input       = document.getElementById('vms-chat-input');
+      const $sendBtn     = document.getElementById('vms-send-btn');
+
+      let isOpen = false;
+      let isLoading = false;
+      let sessionId = getOrCreateSessionId();
+
+      init();
+
+      function init() {
+        if (localStorage.getItem(CONFIG.tooltipKey)) {
+          $tooltip.style.display = 'none';
+        }
+
+        loadChatHistory();
+
+        $launcher.addEventListener('click', toggleChat);
+        $closeBtn.addEventListener('click', closeChat);
+        $newChatBtn.addEventListener('click', resetChat);
+        $tooltipClose.addEventListener('click', dismissTooltip);
+
+        $form.addEventListener('submit', onSubmit);
+        $input.addEventListener('input', onInputChange);
+        $input.addEventListener('keydown', onKeyDown);
+
+        // Quick prompt chips
+        document.querySelectorAll('.vms-chip').forEach(chip => {
+          chip.addEventListener('click', () => {
+            const query = chip.getAttribute('data-query');
+            if (query && !isLoading) {
+              $input.value = query;
+              sendMessage(query);
+            }
+          });
+        });
+
+        // Close on ESC
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && isOpen) closeChat();
+        });
+      }
+
+      function toggleChat() { isOpen ? closeChat() : openChat(); }
+
+      function openChat() {
+        isOpen = true;
+        $window.classList.add('vms-open');
+        $launcher.classList.add('vms-open');
+        $launcher.setAttribute('aria-expanded', 'true');
+        dismissTooltip();
+        scrollToBottom();
+        setTimeout(() => $input.focus(), 150);
+      }
+
+      function closeChat() {
+        isOpen = false;
+        $window.classList.remove('vms-open');
+        $launcher.classList.remove('vms-open');
+        $launcher.setAttribute('aria-expanded', 'false');
+        $launcher.focus();
+      }
+
+      function dismissTooltip() {
+        if ($tooltip) {
+          $tooltip.style.display = 'none';
+          localStorage.setItem(CONFIG.tooltipKey, 'true');
+        }
+      }
+
+      function resetChat() {
+        if (isLoading) return;
+        sessionId = crypto.randomUUID();
+        localStorage.setItem(CONFIG.sessionKey, sessionId);
+        localStorage.removeItem(CONFIG.historyKey);
+        
+        const banner = $messages.querySelector('.vms-welcome-banner');
+        $messages.innerHTML = '';
+        if (banner) $messages.appendChild(banner);
+        $input.value = '';
+        onInputChange();
+        $input.focus();
+      }
+
+      function onInputChange() {
+        $input.style.height = 'auto';
+        $input.style.height = Math.min($input.scrollHeight, 90) + 'px';
+        $sendBtn.disabled = !$input.value.trim() || isLoading;
+      }
+
+      function onKeyDown(e) {
+        if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault();
+          $form.requestSubmit();
+        }
+      }
+
+      function onSubmit(e) {
+        e.preventDefault();
+        const text = $input.value.trim();
+        if (!text || isLoading) return;
+        sendMessage(text);
+      }
+
+      async function sendMessage(text) {
+        isLoading = true;
+        $input.value = '';
+        onInputChange();
+
+        appendMessage('user', text);
+        saveHistory('user', text);
+
+        setTyping(true);
+        scrollToBottom();
+
+        try {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), CONFIG.timeoutMs);
+
+          const response = await fetch(CONFIG.apiUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              message: text,
+              session_id: sessionId
+            }),
+            signal: controller.signal
+          });
+
+          clearTimeout(timer);
+
+          if (!response.ok) {
+            const errData = await response.json().catch(() => ({}));
+            throw new Error(errData.detail || `Server error: ${response.status}`);
+          }
+
+          const data = await response.json();
+          setTyping(false);
+
+          if (data.session_id) {
+            sessionId = data.session_id;
+            localStorage.setItem(CONFIG.sessionKey, sessionId);
+          }
+
+          appendMessage('bot', data.answer);
+          saveHistory('bot', data.answer);
+
+        } catch (err) {
+          setTyping(false);
+          const errorMsg = err.name === 'AbortError'
+            ? 'Request timed out. Please try again.'
+            : (err.message || 'Unable to connect to the server.');
+          appendErrorMessage(errorMsg, text);
+        } finally {
+          isLoading = false;
+          onInputChange();
+          scrollToBottom();
+          $input.focus();
+        }
+      }
+
+      function appendMessage(role, content) {
+        const row = document.createElement('div');
+        row.className = `vms-msg-row vms-${role}`;
+
+        const avatar = document.createElement('div');
+        avatar.className = 'vms-msg-avatar';
+        avatar.textContent = role === 'user' ? '👤' : '🤖';
+
+        const bubble = document.createElement('div');
+        bubble.className = 'vms-msg-bubble';
+
+        if (role === 'bot') {
+          bubble.innerHTML = renderMarkdown(content);
+        } else {
+          bubble.textContent = content;
+        }
+
+        row.appendChild(avatar);
+        row.appendChild(bubble);
+        $messages.appendChild(row);
+        scrollToBottom();
+      }
+
+      function appendErrorMessage(msg, retryQuery) {
+        const row = document.createElement('div');
+        row.className = 'vms-msg-row vms-bot';
+
+        const avatar = document.createElement('div');
+        avatar.className = 'vms-msg-avatar';
+        avatar.textContent = '⚠️';
+
+        const bubble = document.createElement('div');
+        bubble.className = 'vms-msg-bubble vms-error';
+        bubble.innerHTML = `<div>${escapeHtml(msg)}</div>`;
+
+        const retryBtn = document.createElement('button');
+        retryBtn.className = 'vms-retry-btn';
+        retryBtn.textContent = '↺ Retry';
+        retryBtn.addEventListener('click', () => {
+          row.remove();
+          sendMessage(retryQuery);
+        });
+
+        bubble.appendChild(retryBtn);
+        row.appendChild(avatar);
+        row.appendChild(bubble);
+        $messages.appendChild(row);
+        scrollToBottom();
+      }
+
+      function setTyping(visible) { $typing.style.display = visible ? 'flex' : 'none'; }
+
+      function scrollToBottom() {
+        requestAnimationFrame(() => {
+          $messages.scrollTop = $messages.scrollHeight;
+        });
+      }
+
+      // ── DEEP LINK ENRICHED MARKDOWN PARSER ──
+      function renderMarkdown(text) {
+        if (!text) return '';
+
+        // 1. Auto-resolve relative VMS placeholders if raw strings remain: /ISM_CommonTask/:pageId
+        for (const [key, url] of Object.entries(CONFIG.vmsRoutes)) {
+          const reg = new RegExp('`?/' + key + '(?:/:(?:pageId|id))?(?:/\\d+)?/?`?', 'gi');
+          text = text.replace(reg, `[Open ${key.replace('ISM_', '').replace('IVRM_', '')} in VMS](${url})`);
+        }
+
+        let escaped = escapeHtml(text);
+
+        // 2. Bold **text**
+        escaped = escaped.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+        // 3. Inline code `code`
+        escaped = escaped.replace(/`([^`]+)`/g, '<code>$1</code>');
+        // 4. Markdown links [text](url) -> formatted with target="_blank"
+        escaped = escaped.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+        // 5. Bare URLs pointing to vms.vapstech.com that were not in markdown format
+        escaped = escaped.replace(/(^|[^"])((https?:\/\/vms\.vapstech\.com\/[^\s<]+))/g, '$1<a href="$2" target="_blank" rel="noopener noreferrer">Open in VMS</a>');
+
+        const lines = escaped.split('\n');
+        let html = '';
+        let inList = false;
+
+        lines.forEach(line => {
+          const trimmed = line.trim();
+          if (trimmed.startsWith('* ') || trimmed.startsWith('- ')) {
+            if (!inList) { html += '<ul>'; inList = true; }
+            html += `<li>${trimmed.substring(2)}</li>`;
+          } else {
+            if (inList) { html += '</ul>'; inList = false; }
+            if (trimmed) html += `<p>${line}</p>`;
+          }
+        });
+        if (inList) html += '</ul>';
+        return html;
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#039;');
+      }
+
+      function getOrCreateSessionId() {
+        let sid = localStorage.getItem(CONFIG.sessionKey);
+        if (!sid) {
+          sid = crypto.randomUUID();
+          localStorage.setItem(CONFIG.sessionKey, sid);
+        }
+        return sid;
+      }
+
+      function saveHistory(role, content) {
+        try {
+          const history = JSON.parse(localStorage.getItem(CONFIG.historyKey) || '[]');
+          history.push({ role, content, timestamp: Date.now() });
+          if (history.length > 20) history.splice(0, history.length - 20);
+          localStorage.setItem(CONFIG.historyKey, JSON.stringify(history));
+        } catch (_) {}
+      }
+
+      function loadChatHistory() {
+        try {
+          const history = JSON.parse(localStorage.getItem(CONFIG.historyKey) || '[]');
+          if (Array.isArray(history) && history.length > 0) {
+            history.forEach(item => appendMessage(item.role, item.content));
+          }
+        } catch (_) {}
+      }
+    })();
+  </script>
+</body>
+</html>

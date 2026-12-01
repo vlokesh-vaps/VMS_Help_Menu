@@ -108,15 +108,15 @@ VMS_Help_Menu/
 ### `src/admin/`
 The additive AI Control Center service layer. It validates and atomically stores administrator-editable model, prompt, RAG, performance, and guardrail settings in `data/admin_config.json`. Secrets remain in `.env`.
 
-The admin UI is available at `http://localhost:5008/admin` and uses Bootstrap 5 with vanilla JavaScript. Its API endpoints are:
+The admin UI is available at `http://localhost:5009/admin` and uses Bootstrap 5 with vanilla JavaScript. Its API endpoints are:
 
 ```text
-GET  /admin/config
-PUT  /admin/config
-POST /admin/config/validate
-POST /admin/config/test
-GET  /admin/providers
-GET  /admin/health
+GET  /api/admin/config
+PUT  /api/admin/config
+POST /api/admin/config/validate
+POST /api/admin/config/test
+GET  /api/admin/providers
+GET  /api/admin/health
 ```
 
 ### `src/api/`
@@ -129,8 +129,9 @@ GET  /admin/health
 **`app.py`**
 - FastAPI application initialization
 - CORS middleware configuration
-- `GET /` - Health check endpoint
-- `POST /webhook/chat` - Main chat endpoint
+- `GET /` and `GET /aichat/` - Chat UI
+- `GET /api/health` - Health check endpoint
+- `POST /api/webhook/chat` - Main chat endpoint
 - Session management
 - Background task integration with datastore
 
@@ -180,7 +181,7 @@ GET  /admin/health
 ```bash
 python app.py
 # or
-uvicorn src.api.app:app --host 0.0.0.0 --port 5008 --reload
+uvicorn src.api.app:app --host 0.0.0.0 --port 5009 --reload --proxy-headers
 ```
 
 **`main.py`** - CLI Chat
@@ -192,7 +193,7 @@ python main.py
 
 **API Server:**
 ```bash
-python -m uvicorn src.api.app:app --host 0.0.0.0 --port 5008 --reload
+python -m uvicorn src.api.app:app --host 0.0.0.0 --port 5009 --reload --proxy-headers
 ```
 
 **CLI Chat:**
@@ -209,7 +210,7 @@ python scripts/build_kb.py
 
 ### Health Check
 ```http
-GET /
+GET /api/health
 ```
 
 Response:
@@ -221,7 +222,7 @@ Response:
 
 ### Chat Webhook
 ```http
-POST /webhook/chat
+POST /api/webhook/chat
 Content-Type: application/json
 
 {
@@ -316,8 +317,8 @@ python scripts/build_kb.py
 **Option A: FastAPI Server**
 ```bash
 python app.py
-# Runs on http://localhost:5008
-# POST http://localhost:5008/webhook/chat with {"message": "...", "session_id": "..."}
+# Runs on http://localhost:5009
+# POST http://localhost:5009/api/webhook/chat with {"message": "...", "session_id": "..."}
 ```
 
 **Option B: CLI Chat**
@@ -334,7 +335,7 @@ python main.py
 docker compose up -d --build
 
 # Services started:
-# - vapshelp-api: Main API on port 5008
+# - vapshelp-api: Main API on port 5009
 # - vapshelp-kb-builder: One-time KB builder
 # - vapshelp-ollama: Ollama service
 # - vapshelp-ollama-model: Model downloader
@@ -352,10 +353,10 @@ docker compose up -d --build
 **Access API:**
 ```bash
 # Health check
-curl http://localhost:5008/
+curl http://localhost:5009/api/health
 
 # Chat endpoint
-curl -X POST http://localhost:5008/webhook/chat \
+curl -X POST http://localhost:5009/api/webhook/chat \
   -H "Content-Type: application/json" \
   -d '{"message": "What is VAPS?", "session_id": "user-1"}'
 ```
@@ -394,7 +395,13 @@ curl -X POST http://localhost:5008/webhook/chat \
 
 ## AI Control Center
 
-Open `http://localhost:5008/admin` after starting the API. The Control Center provides validated model, prompt, RAG, performance, and guardrail configuration, plus real system health checks and a non-persistent configuration test. It is intentionally not an analytics, lead-capture, or general chatbot interface.
+Open `http://localhost:5009/admin` after starting the API. The Control Center provides validated model, prompt, RAG, performance, and guardrail configuration, plus real system health checks and a non-persistent configuration test. It is intentionally not an analytics, lead-capture, or general chatbot interface.
+
+The API listens on port `5009` so port `5008` remains available for an HTTPS reverse
+proxy. Forward requests to port `5009` without rewriting their path and send the standard
+`X-Forwarded-For`, `X-Forwarded-Proto`, and `X-Forwarded-Host` headers. The chat UI is
+available at `/` and `/aichat/`; its assets are under `/static/` and its browser requests
+use same-origin `/api/...` endpoints.
 
 Admin login sessions expire 5 minutes after login. Set `ADMIN_COOKIE_SECURE=true` when serving the application over HTTPS.
 
@@ -464,4 +471,3 @@ rm data/cache/chat_cache.json
 
 # Cache will rebuild automatically on next queries
 ```
-
