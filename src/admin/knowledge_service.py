@@ -35,9 +35,23 @@ def load_sources() -> list[dict[str, object]]:
         return sources
     try:
         data = json.loads(KB_SOURCES_FILE.read_text(encoding="utf-8"))
-        return data if isinstance(data, list) else []
     except (OSError, json.JSONDecodeError):
         return _default_sources()
+    if not isinstance(data, list):
+        return []
+    updated = False
+    for source in data:
+        if (
+            isinstance(source, dict)
+            and source.get("id") == "canonical-pdf"
+            and not Path(str(source.get("path", ""))).exists()
+            and PDF_PATH.exists()
+        ):
+            source["path"] = str(PDF_PATH)
+            updated = True
+    if updated:
+        _write_sources(data)
+    return data
 
 
 def save_upload(filename: str, content: bytes) -> dict[str, object]:

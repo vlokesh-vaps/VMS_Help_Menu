@@ -16,6 +16,7 @@ services:
       - "5009:5009"
     volumes:
       - ./data:/app/data:rw
+      - ./KB_PDF:/app/KB_PDF:ro
     depends_on:
       vapshelp-ollama-model:
         condition: service_completed_successfully
@@ -48,6 +49,7 @@ services:
       PYTHONUNBUFFERED: "1"
     volumes:
       - ./data:/app/data:rw
+      - ./KB_PDF:/app/KB_PDF:ro
     depends_on:
       vapshelp-ollama-model:
         condition: service_completed_successfully

@@ -24,7 +24,10 @@ ADMIN_COOKIE_SECURE=false
 
 Use `ADMIN_COOKIE_SECURE=true` when the application is served behind HTTPS. Admin login
 sessions expire five minutes after login. The `data/` bind mount persists the vector store,
-cache, logs, and `admin_config.json` across container recreation.
+cache, logs, admin configuration, and knowledge-base source metadata across container
+recreation. The canonical `KB_PDF/` directory is mounted read-only into both application
+containers. Existing canonical PDF metadata recorded with a path from another operating
+system is updated to the container's PDF path automatically.
 
 The API container intentionally runs one Uvicorn worker so runtime Control Center changes
 and in-memory chat sessions are consistent. Scale behind a shared session/configuration

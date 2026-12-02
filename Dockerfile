@@ -9,8 +9,7 @@ WORKDIR /app
 RUN addgroup --system app && adduser --system --ingroup app app
 
 COPY requirements.txt .
-RUN pip install --upgrade pip \
-    && pip install -r requirements.txt
+RUN pip install --retries 10 --timeout 120 -r requirements.txt
 
 COPY . .
 
