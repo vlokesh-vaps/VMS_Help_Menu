@@ -62,6 +62,10 @@ services:
     restart: unless-stopped
     volumes:
       - vapshelp-ollama-data:/root/.ollama
+      # Use the host trust bundle so Ollama can validate registries behind
+      # corporate TLS inspection proxies. Override OLLAMA_CA_BUNDLE in .env
+      # when the host uses a different CA bundle path.
+      - ${OLLAMA_CA_BUNDLE:-/etc/ssl/certs/ca-certificates.crt}:/etc/ssl/certs/ca-certificates.crt:ro
     expose:
       - "11434"
 
