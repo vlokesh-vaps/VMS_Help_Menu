@@ -1,5 +1,6 @@
 """Prompt building utilities for the chatbot using LangChain templates."""
 
+import re
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 from langchain_core.prompts import (
     ChatPromptTemplate,
@@ -10,7 +11,6 @@ from langchain_core.prompts import (
 
 from src.config import (
     DIRECT_CONTENT_HINTS,
-    GREETING_PATTERN,
     MAX_HISTORY_CHARS,
     MAX_HISTORY_MESSAGE_CHARS,
     MAX_HISTORY_MESSAGES,
@@ -93,11 +93,80 @@ def format_history(chat_history: list[dict[str, str]]) -> str:
     return "\n".join(lines)
 
 
+_PURE_SMALL_TALK_PATTERN = re.compile(
+    r"^(hi|hello|hey|good morning|good afternoon|good evening|greetings|howdy|thanks|thank you|ok|okay|bye|goodbye)[!.,?\s]*$"
+)
+_PURE_TIME_QUERY_PATTERN = re.compile(
+    r"^(?:please\s+|can you\s+|could you\s+|tell me\s+)?"
+    r"(?:what(?:'s| is)? the (?:current )?time|what time is it|current time|time now|tell me the time)"
+    r"(?:\s+(?:right now|now|please))?[?!.\s]*$"
+)
+_FOLLOWUP_HINT_PATTERN = re.compile(
+    r"\b(it|that|this|they|them|those|these|there|above|previous|same|step\s*\d+|more details|elaborate|explain more|what about)\b"
+)
+
+
+def has_time_request(question: str) -> bool:
+    """Return True if the user question includes a request for the current time."""
+    return bool(TIME_QUERY_PATTERN.search(normalize_question(question)))
+
+
+def is_followup_query(question: str, chat_history: list[dict[str, str]] | None) -> bool:
+    """Return True if the question likely depends on prior conversation context."""
+    if not chat_history:
+        return False
+    normalized = normalize_question(question)
+    words = normalized.split()
+    if len(words) <= 6:
+        return True
+    return bool(_FOLLOWUP_HINT_PATTERN.search(normalized))
+
+
+def split_subquestions(question: str, max_parts: int = 3) -> list[str]:
+    """Split a compound or multi-question user query into distinct retrieval queries."""
+    cleaned = " ".join(question.strip().split())
+    if not cleaned:
+        return []
+
+    # Split on explicit question marks first
+    parts = [part.strip() for part in re.split(r"\?+", cleaned) if part.strip()]
+    if len(parts) > 1:
+        return [f"{part}?" for part in parts[:max_parts]]
+
+    # Also split on ' and ' when both sides are substantial clauses (e.g. "How do I X and how do I Y")
+    and_parts = [
+        part.strip()
+        for part in re.split(r"\s+\band\b\s+(?=(?:how|what|where|when|who|why|can|do|does|is|are)\b)", cleaned, flags=re.IGNORECASE)
+        if part.strip()
+    ]
+    if len(and_parts) > 1:
+        return and_parts[:max_parts]
+
+    return [cleaned]
+
+
+def build_contextualized_query(question: str, chat_history: list[dict[str, str]] | None) -> str:
+    """Expand a follow-up question with recent user topic context for better retrieval."""
+    if not is_followup_query(question, chat_history):
+        return question
+
+    recent_user_turns = [
+        str(msg.get("content", "")).strip()
+        for msg in (chat_history or [])
+        if str(msg.get("role", "")).lower() in ("user", "human") and str(msg.get("content", "")).strip()
+    ]
+    if not recent_user_turns:
+        return question
+
+    anchor = recent_user_turns[-1][:300]
+    return f"{anchor} — Follow-up: {question.strip()}"
+
+
 def classify_query(question: str) -> str:
     """
     Classify a query into one of four categories:
-    - small_talk: Greeting or casual message
-    - tool_call: Request for live information supplied by a tool
+    - small_talk: Pure greeting or casual pleasantry without a substantive question
+    - tool_call: Pure request for live information supplied by a tool
     - direct_context: User provides content or asks for structured output
     - retrieval: Standard question requiring knowledge base lookup
 
@@ -108,13 +177,11 @@ def classify_query(question: str) -> str:
         Query classification string
     """
     normalized_question = normalize_question(question)
-    if TIME_QUERY_PATTERN.search(normalized_question):
+    if _PURE_TIME_QUERY_PATTERN.match(normalized_question):
         return "tool_call"
-    if GREETING_PATTERN.match(normalized_question):
+    if _PURE_SMALL_TALK_PATTERN.match(normalized_question):
         return "small_talk"
     if any(hint in normalized_question for hint in DIRECT_CONTENT_HINTS):
-        return "direct_context"
-    if len(question) > 1200:
         return "direct_context"
     return "retrieval"
 
@@ -229,9 +296,14 @@ def _active_prompt_config() -> dict[str, str]:
 def build_active_qa_prompt() -> ChatPromptTemplate:
     """Build the RAG prompt from the validated admin configuration."""
     values = _active_prompt_config()
+    system_text = values["system_prompt"]
+    system_text += (
+        "\n\n### Multi-Part Instructions:\n"
+        "- If the user asks multiple questions in one message, answer every part clearly using numbered sections or headings."
+    )
     return ChatPromptTemplate.from_messages(
         [
-            SystemMessagePromptTemplate.from_template(values["system_prompt"]),
+            SystemMessagePromptTemplate.from_template(system_text),
             MessagesPlaceholder(variable_name="chat_history", optional=True),
             HumanMessagePromptTemplate.from_template(values["rag_prompt"]),
         ]

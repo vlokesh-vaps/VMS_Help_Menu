@@ -145,7 +145,7 @@ def normalize_vms_links_in_text(text: str) -> str:
                 return f"[{label}]({get_vms_url(key)})"
         return match.group(0)
 
-    text = re.sub(r"\[([^\]]+)\]\((/(?:ISM|IVRM)[^)]+)\)", _fix_markdown_link, text)
+    text = re.sub(r"\[([^\]]+)\]\((/(?:ISM|IVRM|ISMDashboard)[^)]*)\)", _fix_markdown_link, text)
 
     # 2. Fix standalone relative paths and table columns (e.g. `/ISM_CommonTask/:pageId`)
     for key, route_meta in VMS_ROUTES.items():
@@ -162,7 +162,7 @@ def normalize_vms_links_in_text(text: str) -> str:
         def _replace_with_link(m: re.Match) -> str:
             # Check if this match is already inside an existing markdown link target `](...)`
             start = m.start()
-            if start > 0 and text[start - 1] == "(" and text[start - 2] == "]":
+            if start >= 2 and text[start - 1] == "(" and text[start - 2] == "]":
                 return canonical_url
             return f"[{display}]({canonical_url})"
 

@@ -29,10 +29,17 @@ def check_health(app_state: Any, config: Any) -> dict[str, dict[str, str | None]
     except (OSError, urllib.error.URLError) as exc:
         embedding_detail = str(exc)
 
+    fallback_status: dict[str, str | None] = {"status": "disabled", "detail": "No fallback model configured"}
+    if config is not None and getattr(config.models, "fallback_enabled", False) and getattr(config.models, "fallback_model", ""):
+        fallback_status = {
+            "status": "healthy",
+            "detail": f"Configured fallback: {config.models.fallback_provider}/{config.models.fallback_model}",
+        }
+
     return {
         "api": _status(True, detail="API process is responding"),
         "primary_llm": _status(llm_ok, detail="LLM initialized" if llm_ok else "LLM is not initialized"),
-        "fallback_llm": {"status": "disabled", "detail": "No fallback model configured"},
+        "fallback_llm": fallback_status,
         "vector_db": _status(vector_ok, detail=vector_detail),
         "embedding": _status(embedding_ok, detail=embedding_detail),
         "cache": _status(cache_ok, detail="Cache directory is writable scope" if cache_ok else "Cache directory is missing"),

@@ -75,6 +75,9 @@ def default_config() -> AdminConfig:
     )
 
 
+_CONFIG_CACHE: dict[Path, tuple[int, AdminConfig]] = {}
+
+
 def _write_atomic(config: AdminConfig, path: Path = ADMIN_CONFIG_FILE) -> AdminConfig:
     """Persist JSON through a sibling temporary file and atomic replace."""
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -83,6 +86,10 @@ def _write_atomic(config: AdminConfig, path: Path = ADMIN_CONFIG_FILE) -> AdminC
         json.dumps(config.model_dump(mode="json"), indent=2), encoding="utf-8"
     )
     os.replace(temporary_path, path)
+    try:
+        _CONFIG_CACHE[path] = (path.stat().st_mtime_ns, config)
+    except OSError:
+        _CONFIG_CACHE.pop(path, None)
     return config
 
 
@@ -91,7 +98,13 @@ def load_config(path: Path = ADMIN_CONFIG_FILE) -> AdminConfig:
     if not path.exists():
         return _write_atomic(default_config(), path)
     try:
-        return AdminConfig.model_validate_json(path.read_text(encoding="utf-8"))
+        mtime_ns = path.stat().st_mtime_ns
+        cached = _CONFIG_CACHE.get(path)
+        if cached is not None and cached[0] == mtime_ns:
+            return cached[1]
+        loaded = AdminConfig.model_validate_json(path.read_text(encoding="utf-8"))
+        _CONFIG_CACHE[path] = (mtime_ns, loaded)
+        return loaded
     except (OSError, ValueError, ValidationError) as exc:
         raise ValueError(f"Admin configuration is missing or invalid: {exc}") from exc
 

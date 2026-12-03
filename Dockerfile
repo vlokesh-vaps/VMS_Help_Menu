@@ -2,7 +2,8 @@ FROM python:3.11-slim AS runtime
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=1
+    PIP_NO_CACHE_DIR=1 \
+    TZ=Asia/Kolkata
 
 WORKDIR /app
 
@@ -13,7 +14,7 @@ RUN pip install --retries 10 --timeout 120 -r requirements.txt
 
 COPY . .
 
-RUN mkdir -p /app/data/chroma_db /app/data/cache /app/data/logs \
+RUN mkdir -p /app/data/chroma_db /app/data/cache /app/data/logs /app/data/knowledge_base_sources \
     && chown -R app:app /app
 
 USER app

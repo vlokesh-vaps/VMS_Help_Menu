@@ -7,7 +7,7 @@
 'use strict';
 
 /* ── Configuration & Keys ─────────────────────────────────── */
-const API_URL          = '/api/webhook/chat';
+const API_URL          = '/aichat/api/webhook/chat';
 const TIMEOUT_MS       = 35_000;
 const STORAGE_KEY      = 'vms_conversations_v1';
 const ACTIVE_SESS_KEY  = 'vms_active_session_id';

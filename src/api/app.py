@@ -50,14 +50,23 @@ class BoundedSessionStore:
                 return list(self._store[session_id])
             return []
 
-    def append_messages(self, session_id: str, user_message: str, ai_response: str) -> None:
+    def append_messages(
+        self,
+        session_id: str,
+        user_message: str,
+        ai_response: str,
+        max_messages: int = MAX_HISTORY_MESSAGES,
+    ) -> None:
         """Append messages to session history and enforce capacity limits."""
+        limit = max(0, max_messages)
         with self._lock:
             history = self._store.get(session_id, [])
             history.append({"role": "user", "content": user_message})
             history.append({"role": "assistant", "content": ai_response})
-            if len(history) > MAX_HISTORY_MESSAGES:
-                history = history[-MAX_HISTORY_MESSAGES:]
+            if limit == 0:
+                history = []
+            elif len(history) > limit:
+                history = history[-limit:]
             self._store[session_id] = history
             self._store.move_to_end(session_id)
             if len(self._store) > self.max_entries:
@@ -108,6 +117,8 @@ async def lifespan(app_instance: FastAPI):
 app = FastAPI(title=API_TITLE, lifespan=lifespan)
 app.include_router(admin_router)
 app.include_router(admin_router, prefix="/api")
+app.include_router(admin_router, prefix="/aichat")
+app.include_router(admin_router, prefix="/aichat/api")
 
 # Add CORS middleware
 app.add_middleware(
@@ -122,6 +133,7 @@ app.add_middleware(
 _STATIC_DIR = Path(__file__).resolve().parent.parent.parent / "static"
 if _STATIC_DIR.is_dir():
     app.mount("/static", StaticFiles(directory=str(_STATIC_DIR)), name="static")
+    app.mount("/aichat/static", StaticFiles(directory=str(_STATIC_DIR)), name="aichat-static")
 
 
 def _get_resources():
@@ -161,6 +173,7 @@ def _get_resources():
 
 
 @app.get("/api/health")
+@app.get("/aichat/api/health", include_in_schema=False)
 def health() -> dict[str, str]:
     """Health check endpoint for local and reverse-proxy monitoring."""
     return {"status": "ok"}
@@ -168,6 +181,7 @@ def health() -> dict[str, str]:
 
 @app.get("/", include_in_schema=False)
 @app.get("/aichat/", include_in_schema=False)
+@app.get("/aichat", include_in_schema=False)
 @app.get("/chat", include_in_schema=False)
 def chat_ui() -> FileResponse:
     """Serve the chat UI HTML page."""
@@ -189,6 +203,7 @@ def admin_ui() -> FileResponse:
 
 @app.post("/webhook/chat", response_model=ChatResponse, include_in_schema=False)
 @app.post("/api/webhook/chat", response_model=ChatResponse)
+@app.post("/aichat/api/webhook/chat", response_model=ChatResponse, include_in_schema=False)
 def webhook_chat(payload: ChatRequest, background_tasks: BackgroundTasks) -> ChatResponse:
     """
     Main chat webhook endpoint.
@@ -209,6 +224,7 @@ def webhook_chat(payload: ChatRequest, background_tasks: BackgroundTasks) -> Cha
         raise HTTPException(status_code=400, detail="message is required")
 
     vector_db, bm25_index, llm, cache, ensemble_retriever = _get_resources()
+    runtime_config = _runtime_config()
     chat_history = session_store.get_history(session_id)
 
     try:
@@ -225,7 +241,12 @@ def webhook_chat(payload: ChatRequest, background_tasks: BackgroundTasks) -> Cha
             question=message,
             ensemble_retriever=ensemble_retriever,
         )
-        session_store.append_messages(session_id, message, answer)
+        session_store.append_messages(
+            session_id,
+            message,
+            answer,
+            max_messages=runtime_config.performance.max_history_messages,
+        )
 
         log_step("BOT_MESSAGE", text=answer, session_id=session_id)
 

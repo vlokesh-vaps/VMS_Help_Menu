@@ -151,6 +151,9 @@ def get_cached_answer(
     Returns:
         Cached answer if found, None otherwise
     """
+    if not cache:
+        return None
+
     # Try exact match first
     cache_key = make_cache_key(question)
     cached_entry = cache.get(cache_key)

@@ -86,7 +86,12 @@ def require_admin_access(
             headers={"WWW-Authenticate": "Basic"},
         )
 
-    if ADMIN_USERNAME and ADMIN_PASSWORD:
+    if ADMIN_TOKEN and x_admin_token is not None:
+        if secrets.compare_digest(x_admin_token, ADMIN_TOKEN):
+            pass
+        else:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid admin token")
+    elif ADMIN_USERNAME and ADMIN_PASSWORD:
         valid_user = secrets.compare_digest(credentials.username, ADMIN_USERNAME) if credentials else False
         valid_password = secrets.compare_digest(credentials.password, ADMIN_PASSWORD) if credentials else False
         if not (valid_user and valid_password):
@@ -355,3 +360,10 @@ def get_security_status() -> dict[str, object]:
         "cookie_secure": ADMIN_COOKIE_SECURE,
         "password_management": "Set ADMIN_PASSWORD in .env and restart the service.",
     }
+
+
+@router.post("/logout")
+def admin_logout(response: Response) -> dict[str, bool]:
+    """Clear the signed admin session cookie."""
+    response.delete_cookie(SESSION_COOKIE_NAME, httponly=True, secure=ADMIN_COOKIE_SECURE, samesite="lax")
+    return {"logged_out": True}

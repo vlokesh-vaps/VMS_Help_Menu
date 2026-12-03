@@ -23,7 +23,11 @@ from src.core.prompts import (
     active_response_text,
     build_active_direct_prompt,
     build_active_qa_prompt,
+    build_contextualized_query,
     classify_query,
+    has_time_request,
+    is_followup_query,
+    split_subquestions,
     to_langchain_messages,
 )
 from src.core.retrievers import (
@@ -49,6 +53,8 @@ LOW_CONFIDENCE_CACHE_PATTERNS = (
     "don't have enough information",
     "not present in the provided content",
     "not available in the context",
+    "i don't have information about that in the official vms documentation",
+    "i don't have information about that in the vms knowledge base",
 )
 
 
@@ -89,7 +95,7 @@ def format_context_docs(docs: list[Document]) -> str:
     return "\n\n".join(context_parts)
 
 
-def build_rag_chain(llm: ChatGroq):
+def build_rag_chain(llm: Any):
     """
     Construct LCEL RAG chain for question answering with context and history.
 
@@ -111,7 +117,7 @@ def build_rag_chain(llm: ChatGroq):
     )
 
 
-def build_direct_chain(llm: ChatGroq):
+def build_direct_chain(llm: Any):
     """
     Construct LCEL chain for direct-context queries.
 
@@ -130,6 +136,51 @@ def build_direct_chain(llm: ChatGroq):
         | llm
         | StrOutputParser()
     )
+
+
+def _retrieve_for_query(retriever: Any, search_query: str) -> list[Document]:
+    """Retrieve and deduplicate documents across single or multi-part questions."""
+    subquestions = split_subquestions(search_query)
+    if len(subquestions) <= 1:
+        return retriever.invoke(search_query)
+
+    merged: list[Document] = []
+    seen_keys: set[tuple[object, str]] = set()
+    for subq in subquestions:
+        for doc in retriever.invoke(subq):
+            key = (doc.metadata.get("page"), doc.page_content[:160])
+            if key not in seen_keys:
+                seen_keys.add(key)
+                merged.append(doc)
+    return merged
+
+
+def _invoke_with_fallback(chain_builder: Any, llm: Any, payload: dict[str, Any]) -> str:
+    """Invoke the primary chain and fall back to configured fallback model on failure."""
+    try:
+        chain = chain_builder(llm)
+        raw_answer = chain.invoke(payload)
+        return raw_answer.strip() if isinstance(raw_answer, str) else str(raw_answer).strip()
+    except Exception as primary_exc:
+        try:
+            from src.admin.config_service import load_config
+
+            models_cfg = load_config().models
+            if models_cfg.fallback_enabled and models_cfg.fallback_model and models_cfg.fallback_provider == "groq":
+                fallback_llm = ChatGroq(
+                    groq_api_key=os.getenv("GROQ_API_KEY"),
+                    model=models_cfg.fallback_model,
+                    temperature=models_cfg.temperature,
+                    max_tokens=models_cfg.max_tokens,
+                    timeout=models_cfg.request_timeout,
+                )
+                log_step("LLM_FALLBACK_INVOKED", model=models_cfg.fallback_model)
+                chain = chain_builder(fallback_llm)
+                raw_answer = chain.invoke(payload)
+                return raw_answer.strip() if isinstance(raw_answer, str) else str(raw_answer).strip()
+        except Exception as fallback_exc:
+            log_error("LLM_FALLBACK_FAILED", fallback_exc)
+        raise primary_exc
 
 
 def hybrid_search(
@@ -169,11 +220,12 @@ def answer_question(
     Answer a user question using the LangChain RAG pipeline.
 
     Multi-route execution:
-    1. Check exact and semantic response cache
-    2. Handle small talk directly
-    3. Handle direct-context requests using LCEL direct chain
-    4. Perform hybrid retrieval via LangChain EnsembleRetriever
-    5. Generate structured answer with LCEL RAG chain
+    1. Live tool route for pure current-time requests
+    2. Check exact and semantic response cache (bypassed for follow-ups/live tools)
+    3. Handle small talk directly
+    4. Handle direct-context requests using LCEL direct chain
+    5. Perform history-contextualized & multi-part hybrid retrieval via EnsembleRetriever
+    6. Generate grounded answer with LCEL RAG chain
 
     Args:
         vector_db: Chroma vector database
@@ -202,7 +254,12 @@ def answer_question(
         log_step("LLM_RESPONSE", latency="0ms", source="tool")
         return answer
 
-    # 1. Check cache first
+    # Determine whether this query is safe to read/write in the shared response cache.
+    is_followup = is_followup_query(question, chat_history)
+    includes_live_time = has_time_request(question)
+    cache_eligible = not is_followup and not includes_live_time
+
+    # 1. Check cache first (only for standalone, non-time-dependent queries)
     cache_enabled = True
     try:
         from src.admin.config_service import load_config
@@ -210,7 +267,11 @@ def answer_question(
         cache_enabled = load_config().performance.cache_enabled
     except (OSError, ValueError):
         pass
-    cached_answer = get_cached_answer(cache, question) if cache_enabled else None
+    cached_answer = (
+        get_cached_answer(cache, question)
+        if (cache_enabled and cache_eligible)
+        else None
+    )
     if cached_answer and not (
         route == "retrieval" and _is_low_confidence_cached_answer(cached_answer)
     ):
@@ -221,7 +282,9 @@ def answer_question(
         log_step("LLM_RESPONSE", latency="0ms", source="cache")
         return normalize_vms_links_in_text(cached_answer)
 
-    if cached_answer:
+    if not cache_eligible:
+        log_step("CACHE_BYPASS", route=route, reason="followup_or_live_tool")
+    elif cached_answer:
         log_step("CACHE_BYPASS", route=route, reason="low_confidence_answer")
     else:
         log_step("CACHE_MISS", route=route)
@@ -232,7 +295,7 @@ def answer_question(
             "greeting_prompt",
             "Hello! How can I assist you today with the VMS platform?",
         )
-        if cache_enabled:
+        if cache_enabled and cache_eligible:
             update_cache(cache, question, answer, route)
         log_step("VECTOR_SEARCH", latency="0ms", hits=0, source="route")
         log_step("BM25_SEARCH", latency="0ms", hits=0, source="route")
@@ -245,13 +308,12 @@ def answer_question(
 
     # 3. Handle direct context requests
     if route == "direct_context":
-        direct_chain = build_direct_chain(llm)
         llm_start = time.perf_counter()
-        raw_answer = direct_chain.invoke({
-            "question": question,
-            "chat_history": lc_messages,
-        })
-        answer = raw_answer.strip() if isinstance(raw_answer, str) else str(raw_answer).strip()
+        answer = _invoke_with_fallback(
+            build_direct_chain,
+            llm,
+            {"question": question, "chat_history": lc_messages},
+        )
         answer = normalize_vms_links_in_text(answer)
         llm_latency_ms = int((time.perf_counter() - llm_start) * 1000)
 
@@ -259,35 +321,35 @@ def answer_question(
         log_step("BM25_SEARCH", latency="0ms", hits=0, source="bypass")
         log_step("SEARCH_DONE", latency="0ms", hits=0, source="bypass")
         log_step("LLM_RESPONSE", latency=f"{llm_latency_ms}ms", route=route)
-        if cache_enabled:
+        if cache_enabled and cache_eligible:
             update_cache(cache, question, answer, route)
         return answer
 
-    # 4. Perform hybrid retrieval using EnsembleRetriever
+    # 4. Perform hybrid retrieval (contextualized for follow-ups, split for multi-part queries)
     retriever = ensemble_retriever or create_ensemble_retriever(vector_db, bm25_index)
-    docs = retriever.invoke(question)
+    search_query = build_contextualized_query(question, chat_history)
+    docs = _retrieve_for_query(retriever, search_query)
 
     if not docs:
         log_step("SEARCH_EMPTY", route=route)
-        return (
-            active_guardrail_text(
-                active_response_text(
-                    "no_answer_prompt",
-                    "I don't have information about that in the VMS knowledge base. "
-                    "Please provide more details or rephrase your question.",
-                )
+        fallback_text = active_guardrail_text(
+            active_response_text(
+                "no_answer_prompt",
+                "I don't have information about that in the VMS knowledge base. "
+                "Please provide more details or rephrase your question.",
             )
         )
+        if includes_live_time:
+            return f"{call_time_tool()}\n\n{fallback_text}"
+        return fallback_text
 
     # 5. Generate answer using LCEL RAG chain
-    rag_chain = build_rag_chain(llm)
     llm_start = time.perf_counter()
-    raw_answer = rag_chain.invoke({
-        "docs": docs,
-        "question": question,
-        "chat_history": lc_messages,
-    })
-    answer = raw_answer.strip() if isinstance(raw_answer, str) else str(raw_answer).strip()
+    answer = _invoke_with_fallback(
+        build_rag_chain,
+        llm,
+        {"docs": docs, "question": question, "chat_history": lc_messages},
+    )
     answer = normalize_vms_links_in_text(answer)
     llm_latency_ms = int((time.perf_counter() - llm_start) * 1000)
     log_step("LLM_RESPONSE", latency=f"{llm_latency_ms}ms")
@@ -300,11 +362,13 @@ def answer_question(
             "Please try rephrasing your question or provide more details."
         )
 
+    if includes_live_time:
+        answer = f"{call_time_tool()}\n\n{answer}"
+
     if _is_low_confidence_cached_answer(answer):
         log_step("CACHE_SKIP", route=route, reason="low_confidence_answer")
-    else:
-        if cache_enabled:
-            update_cache(cache, question, answer, route)
+    elif cache_enabled and cache_eligible:
+        update_cache(cache, question, answer, route)
 
     return answer
 

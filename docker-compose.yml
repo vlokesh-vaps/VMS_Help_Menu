@@ -20,8 +20,6 @@ services:
     depends_on:
       vapshelp-ollama-model:
         condition: service_completed_successfully
-      vapshelp-kb:
-        condition: service_completed_successfully
     healthcheck:
       test:
         [
@@ -36,12 +34,16 @@ services:
       start_period: 45s
 
   vapshelp-kb:
+    profiles:
+      - build-kb
     build:
       context: .
       dockerfile: Dockerfile
     image: vapshelp-kb:latest
     container_name: vapshelp-kb-builder
     restart: "no"
+    healthcheck:
+      disable: true
     env_file:
       - .env
     environment:
@@ -62,12 +64,16 @@ services:
     restart: unless-stopped
     volumes:
       - vapshelp-ollama-data:/root/.ollama
-      # Use the host trust bundle so Ollama can validate registries behind
-      # corporate TLS inspection proxies. Override OLLAMA_CA_BUNDLE in .env
-      # when the host uses a different CA bundle path.
-      - ${OLLAMA_CA_BUNDLE:-/etc/ssl/certs/ca-certificates.crt}:/etc/ssl/certs/ca-certificates.crt:ro
+      # Optional corporate TLS CA bundle for Linux hosts (uncomment if needed):
+      # - ${OLLAMA_CA_BUNDLE:-/etc/ssl/certs/ca-certificates.crt}:/etc/ssl/certs/ca-certificates.crt:ro
     expose:
       - "11434"
+    healthcheck:
+      test: ["CMD-SHELL", "ollama list >/dev/null 2>&1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
 
   vapshelp-ollama-model:
     image: ollama/ollama:latest

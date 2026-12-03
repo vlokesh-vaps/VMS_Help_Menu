@@ -331,23 +331,23 @@ python main.py
 
 **Build and Run with Docker Compose:**
 ```bash
-# Build images and start all services
+# Build the knowledge base only when initializing or explicitly rebuilding it
+docker compose up -d vapshelp-ollama vapshelp-ollama-model
+docker compose --profile build-kb run --rm --no-deps vapshelp-kb
+
+# Build images and start the API and Ollama services
 docker compose up -d --build
 
 # Services started:
 # - vapshelp-api: Main API on port 5009
-# - vapshelp-kb-builder: One-time KB builder
 # - vapshelp-ollama: Ollama service
 # - vapshelp-ollama-model: Model downloader
 ```
 
 **Rebuild Knowledge Base (Docker):**
 ```bash
-# Stop and remove the builder container
-docker compose rm -f vapshelp-kb
-
-# Rebuild everything
-docker compose up -d --build
+# Run the explicit builder profile; this does not restart the API
+docker compose --profile build-kb run --rm --no-deps vapshelp-kb
 ```
 
 **Access API:**
