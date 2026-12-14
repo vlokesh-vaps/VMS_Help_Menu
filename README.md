@@ -471,3 +471,5 @@ rm data/cache/chat_cache.json
 
 # Cache will rebuild automatically on next queries
 ```
+#   R E S H - A R T I S T R Y  
+ 
