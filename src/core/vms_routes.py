@@ -83,6 +83,66 @@ VMS_ROUTES: dict[str, VMSRoute] = {
         display_name="Issue Reports",
         description="Generate analytics and ticket resolution summaries",
     ),
+    "ISM_TaskCreation": VMSRoute(
+        key="ISM_TaskCreation",
+        route_path="ISM_TaskCreation/1",
+        display_name="ISM Task Creation",
+        description="Create and assign a new task in Issue Manager",
+    ),
+    "ISM_TaskCreationNew": VMSRoute(
+        key="ISM_TaskCreationNew",
+        route_path="ISM_TaskCreationNew/1",
+        display_name="ISM Task Creation (New)",
+        description="Updated task creation screen in Issue Manager",
+    ),
+    "ISM_TaskCreationDept": VMSRoute(
+        key="ISM_TaskCreationDept",
+        route_path="ISM_TaskCreationDept/1",
+        display_name="ISM Task Creation (Department Wise)",
+        description="Create and assign department-wise tasks",
+    ),
+    "ISM_Interaction": VMSRoute(
+        key="ISM_Interaction",
+        route_path="ISM_Interaction/1",
+        display_name="ISM Interaction",
+        description="Log and track task interactions and follow-ups",
+    ),
+    "ISM_DailyReportGeneration": VMSRoute(
+        key="ISM_DailyReportGeneration",
+        route_path="ISM_DailyReportGeneration/1",
+        display_name="Daily Report Generation",
+        description="Submit your daily work report",
+    ),
+    "ISM_DailyReportApprovalMD": VMSRoute(
+        key="ISM_DailyReportApprovalMD",
+        route_path="ISM_DailyReportApprovalMD/1",
+        display_name="Daily Report Approval (MD)",
+        description="Approve submitted daily reports",
+    ),
+    "NocCreation": VMSRoute(
+        key="NocCreation",
+        route_path="NocCreation/1",
+        display_name="Tenant NOC Creation",
+        description="Generate a No Objection Certificate for tenants",
+    ),
+    "TenantElectricalAndWaterBillNew": VMSRoute(
+        key="TenantElectricalAndWaterBillNew",
+        route_path="TenantElectricalAndWaterBillNew/1",
+        display_name="Tenant Electrical & Water Bill",
+        description="Generate tenant electricity and water utility bills",
+    ),
+    "ChcekClearenceDate": VMSRoute(
+        key="ChcekClearenceDate",
+        route_path="ChcekClearenceDate/1",
+        display_name="Cheque Clearance Date",
+        description="View cheque clearance dates and bank status",
+    ),
+    "Vapstech_AIConversation": VMSRoute(
+        key="Vapstech_AIConversation",
+        route_path="Vapstech_AIConversation/729",
+        display_name="AI Chatbot Analytics",
+        description="View AI chatbot conversation analytics and resolution rates",
+    ),
 }
 
 
@@ -145,7 +205,7 @@ def normalize_vms_links_in_text(text: str) -> str:
                 return f"[{label}]({get_vms_url(key)})"
         return match.group(0)
 
-    text = re.sub(r"\[([^\]]+)\]\((/(?:ISM|IVRM|ISMDashboard)[^)]*)\)", _fix_markdown_link, text)
+    text = re.sub(r"\[([^\]]+)\]\((/(?:ISM|IVRM|ISMDashboard|NocCreation|Tenant|Chcek|Vapstech)[^)]*)\)", _fix_markdown_link, text)
 
     # 2. Fix standalone relative paths and table columns (e.g. `/ISM_CommonTask/:pageId`)
     for key, route_meta in VMS_ROUTES.items():

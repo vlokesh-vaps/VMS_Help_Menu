@@ -118,6 +118,13 @@ DATASTORE_USER_AGENT = "VAPSChatbot/1.0"
 DATASTORE_VERIFY_SSL = os.getenv("DATASTORE_VERIFY_SSL", "false").lower() == "true"
 
 # ============================================================================
+# VMS Live Leave API Configuration
+# ============================================================================
+VMS_LEAVE_API_URL = os.getenv("VMS_LEAVE_API_URL","https://vmsstaging.vapssmartecampus.com:40013/api/OnlineLeaveApplicationFacade/getonlineLeave/",)
+VMS_LEAVE_API_TIMEOUT = int(os.getenv("VMS_LEAVE_API_TIMEOUT", "10"))
+VMS_LEAVE_API_VERIFY_SSL = os.getenv("VMS_LEAVE_API_VERIFY_SSL", "false").lower() == "true"
+
+# ============================================================================
 # PDF Configuration
 # ============================================================================
 

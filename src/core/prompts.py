@@ -106,9 +106,40 @@ _FOLLOWUP_HINT_PATTERN = re.compile(
 )
 
 
+_LIVE_PERSONAL_QUERY_PATTERN = re.compile(
+    r"\b("
+    r"my pending tasks?|show my tasks?|what are my tasks?|my assigned tasks?|"
+    r"how many tasks? (?:are )?open|open tasks? today|my leave balance|"
+    r"have i sent (?:today'?s )?(?:dr|daily report)|my (?:dr|daily report) status|"
+    r"why can'?t i apply (?:for )?leave"
+    r")\b"
+)
+
+
+_LEAVE_QUERY_PATTERN = re.compile(
+    r"\b("
+    r"leave|leaves|comp\s*-?\s*off|compoff|casual leave|sick leave|"
+    r"optional leave|emergency leave|privilege leave|"
+    r"cl|sl|ol|el|pl"
+    r")\b"
+)
+
+
+def is_leave_query(question: str) -> bool:
+    """Return True if the user question asks about leave or leave types."""
+    return bool(_LEAVE_QUERY_PATTERN.search(normalize_question(question)))
 def has_time_request(question: str) -> bool:
     """Return True if the user question includes a request for the current time."""
     return bool(TIME_QUERY_PATTERN.search(normalize_question(question)))
+
+
+def is_live_personal_query(question: str) -> bool:
+    """Return True for personal/live-status queries that cannot be answered from static KB docs."""
+    normalized = normalize_question(question)
+    # Do not intercept policy/rule questions like "Why can't I apply for Privilege Leave? What are the eligibility..."
+    if any(kw in normalized for kw in ("rule", "rules", "eligibility", "mandatory", "policy", "workflow", "how do i", "where can i")):
+        return False
+    return bool(_LIVE_PERSONAL_QUERY_PATTERN.search(normalized))
 
 
 def is_followup_query(question: str, chat_history: list[dict[str, str]] | None) -> bool:
@@ -181,6 +212,8 @@ def classify_query(question: str) -> str:
         return "tool_call"
     if _PURE_SMALL_TALK_PATTERN.match(normalized_question):
         return "small_talk"
+    if is_live_personal_query(question):
+        return "live_personal"
     if any(hint in normalized_question for hint in DIRECT_CONTENT_HINTS):
         return "direct_context"
     return "retrieval"
@@ -222,8 +255,10 @@ SYSTEM_RAG_INSTRUCTIONS = (
     "   - Be polite, helpful, and approachable.\n"
     "   - Avoid overly technical language unless required.\n"
     "   - Do not use excessive emojis or decorative formatting.\n"
-    "6. Handle missing information:\n"
-    "   - Answer ONLY from the provided Context. Never assume or invent information.\n"
+    "6. Handle missing information & prevent guessing:\n"
+    "   - Answer ONLY from the provided Context. Never assume, guess, or invent information.\n"
+    "   - NEVER guess or infer what a screen, page, button, or report does from its name if it is not explicitly explained in the Context.\n"
+    "   - NEVER expose internal developer names such as *Controller classes (e.g., PC_IndentController) or RAG debug notes (e.g., '(path not listed, but controller exists)'). Use plain-English screen names only.\n"
     '   - If details are unavailable in the knowledge base, state: "I don\'t have information about that in the official VMS documentation. Please provide more details or verify the feature name."\n'
     "   - Ask only relevant follow-up questions when clarification is necessary.\n"
     "7. Structure the response appropriately:\n"
@@ -298,7 +333,9 @@ def build_active_qa_prompt() -> ChatPromptTemplate:
     values = _active_prompt_config()
     system_text = values["system_prompt"]
     system_text += (
-        "\n\n### Multi-Part Instructions:\n"
+        "\n\n### Strict Grounding, Hygiene & Multi-Part Instructions:\n"
+        "- Never guess a screen's purpose from its name if it is not explicitly documented in the Context.\n"
+        "- Never output internal *Controller names, '(path not listed...)', or '(no explicit path given)' debug notes.\n"
         "- If the user asks multiple questions in one message, answer every part clearly using numbered sections or headings."
     )
     return ChatPromptTemplate.from_messages(

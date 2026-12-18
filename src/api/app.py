@@ -240,6 +240,8 @@ def webhook_chat(payload: ChatRequest, background_tasks: BackgroundTasks) -> Cha
             chat_history=chat_history,
             question=message,
             ensemble_retriever=ensemble_retriever,
+            mi_id=payload.MI_Id,
+            user_id=payload.User_Id,
         )
         session_store.append_messages(
             session_id,

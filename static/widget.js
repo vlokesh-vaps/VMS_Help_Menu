@@ -28,12 +28,25 @@
   const ext     = (window.VAPSChatConfig || {});
   const attr    = (key, def) => (scriptEl && scriptEl.dataset[key]) || ext[key] || def;
 
+  const isVmsHost = /vms|vapssmartecampus|vapstech/i.test(window.location.hostname || '');
+  const defaultVmsBase = isVmsHost
+    ? `${window.location.origin}/#/app`
+    : 'https://vms.vapstech.com/#/app';
+
   const CFG = {
     apiUrl:      attr('apiUrl',      '/api'),
     title:       attr('title',       'VMS Help'),
     primary:     attr('primaryColor','#6366f1'),
     welcome:     attr('welcome',     'Hi! Ask me anything about VMS IssueManager.'),
+    vmsBaseUrl:  attr('vmsBaseUrl',  defaultVmsBase).replace(/\/+$/, ''),
   };
+
+  const STARTER_PROMPTS = [
+    'How do I create a new task?',
+    'Where can I submit my Daily Report?',
+    'What are the rules for Casual & Sick Leave?',
+    'How do I raise a petty cash indent?',
+  ];
 
   const API_ENDPOINT = CFG.apiUrl.replace(/\/$/, '') + '/webhook/chat';
   const TIMEOUT_MS   = 30_000;
@@ -83,8 +96,9 @@
     }
     #w-window.open{transform:scale(1) translateY(0);opacity:1;pointer-events:all;}
 
+    #w-window.expanded{width:min(540px,92vw);height:min(680px,84dvh);}
     #w-header{
-      display:flex;align-items:center;gap:10px;
+      display:flex;align-items:center;gap:8px;
       padding:13px 16px;border-bottom:1px solid rgba(255,255,255,.09);
       background:rgba(255,255,255,.04);flex-shrink:0;
     }
@@ -94,12 +108,12 @@
       display:flex;align-items:center;justify-content:center;font-size:16px;
     }
     #w-title{flex:1;font-size:14px;font-weight:600;color:#F0EEFF;}
-    #w-close{
+    .w-hdr-btn{
       background:none;border:none;cursor:pointer;color:#9B8FCE;
-      font-size:20px;padding:2px 5px;border-radius:6px;line-height:1;
+      font-size:15px;padding:4px 6px;border-radius:6px;line-height:1;
       transition:color .15s,background .15s;
     }
-    #w-close:hover{background:rgba(255,255,255,.08);color:#F0EEFF;}
+    .w-hdr-btn:hover{background:rgba(255,255,255,.08);color:#F0EEFF;}
 
     #w-qj-bar{
       display:flex;gap:6px;padding:6px 12px;background:rgba(255,255,255,.02);
@@ -126,9 +140,16 @@
 
     .w-bubble p{margin-bottom:6px;}
     .w-bubble p:last-child{margin-bottom:0;}
-    .w-bubble ul{margin:4px 0 6px;padding-left:16px;}
-    .w-bubble li{margin-bottom:2px;}
+    .w-bubble h3,.w-bubble h4{font-size:13.5px;font-weight:700;color:#F0EEFF;margin:8px 0 4px;}
+    .w-bubble h3:first-child,.w-bubble h4:first-child{margin-top:0;}
+    .w-bubble ul,.w-bubble ol{margin:4px 0 6px;padding-left:18px;}
+    .w-bubble li{margin-bottom:3px;}
     .w-bubble code{background:rgba(0,0,0,.3);padding:1px 4px;border-radius:4px;font-family:monospace;font-size:12px;}
+    .w-table-wrap{overflow-x:auto;margin:6px 0;border-radius:8px;border:1px solid rgba(255,255,255,.12);}
+    .w-bubble table{width:100%;border-collapse:collapse;font-size:12px;line-height:1.4;}
+    .w-bubble th,.w-bubble td{padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.08);text-align:left;vertical-align:top;}
+    .w-bubble th{background:rgba(255,255,255,.07);font-weight:600;color:#F0EEFF;white-space:nowrap;}
+    .w-starters{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin-top:8px;}
 
     #w-msgs{
       flex:1;overflow-y:auto;padding:14px 14px 6px;
@@ -157,9 +178,10 @@
     .w-avatar.u  {background:rgba(255,255,255,.12);color:#9B8FCE;}
 
     .w-bubble{
-      max-width:78%;padding:9px 13px;border-radius:16px;
-      font-size:13.5px;line-height:1.6;word-break:break-word;white-space:pre-wrap;
+      max-width:100%;padding:9px 13px;border-radius:16px;
+      font-size:13.5px;line-height:1.6;word-break:break-word;
     }
+    .w-row.u .w-bubble{white-space:pre-wrap;}
     .w-row.bot .w-bubble{
       background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.09);
       border-bottom-left-radius:5px;color:#F0EEFF;
@@ -256,22 +278,20 @@
       <div id="w-header">
         <div id="w-logo" aria-hidden="true">🤖</div>
         <div id="w-title">${escW(CFG.title)}</div>
-        <button id="w-close" aria-label="Close chat">✕</button>
+        <button id="w-clear" class="w-hdr-btn" aria-label="Clear chat" title="Clear chat">🗑</button>
+        <button id="w-expand" class="w-hdr-btn" aria-label="Expand chat" title="Expand">⤢</button>
+        <button id="w-close" class="w-hdr-btn" aria-label="Close chat" title="Close" style="font-size:18px;">✕</button>
       </div>
 
       <nav id="w-qj-bar" aria-label="VMS Quick Navigation">
-        <a href="https://vms.vapstech.com/#/app/ISMDashboard/" target="_blank" rel="noopener noreferrer" class="w-qj-link">📊 Dashboard</a>
-        <a href="https://vms.vapstech.com/#/app/ISM_CommonTask/1" target="_blank" rel="noopener noreferrer" class="w-qj-link">🎫 New Ticket</a>
-        <a href="https://vms.vapstech.com/#/app/ISM_ComplaintsTaskList/1" target="_blank" rel="noopener noreferrer" class="w-qj-link">📋 Complaints</a>
-        <a href="https://vms.vapstech.com/#/app/IVRM_VersionTask_RequestApproval/1" target="_blank" rel="noopener noreferrer" class="w-qj-link">⚙️ Version Tasks</a>
+        <a href="${CFG.vmsBaseUrl}/ISMDashboard/" target="_blank" rel="noopener noreferrer" class="w-qj-link">📊 Dashboard</a>
+        <a href="${CFG.vmsBaseUrl}/ISM_CommonTask/1" target="_blank" rel="noopener noreferrer" class="w-qj-link">🎫 New Ticket</a>
+        <a href="${CFG.vmsBaseUrl}/ISM_ComplaintsTaskList/1" target="_blank" rel="noopener noreferrer" class="w-qj-link">📋 Complaints</a>
+        <a href="${CFG.vmsBaseUrl}/IVRM_VersionTask_RequestApproval/1" target="_blank" rel="noopener noreferrer" class="w-qj-link">⚙️ Version Tasks</a>
       </nav>
 
       <div id="w-msgs" role="log" aria-live="polite" aria-label="Chat messages">
-        <div class="w-welcome">
-          <div class="w-welcome-icon" aria-hidden="true">🤖</div>
-          <div class="w-welcome-title">${escW(CFG.title)}</div>
-          <div>${escW(CFG.welcome)}</div>
-        </div>
+        ${buildWelcomeHtml()}
       </div>
 
       <div id="w-typing" aria-label="Assistant is typing" aria-hidden="true">
@@ -306,6 +326,8 @@
   /* ── Refs ───────────────────────────────────────────────── */
   const $fab     = shadow.getElementById('w-fab');
   const $win     = shadow.getElementById('w-window');
+  const $clear   = shadow.getElementById('w-clear');
+  const $expand  = shadow.getElementById('w-expand');
   const $close   = shadow.getElementById('w-close');
   const $msgs    = shadow.getElementById('w-msgs');
   const $typing  = shadow.getElementById('w-typing');
@@ -313,9 +335,42 @@
   const $input   = shadow.getElementById('w-input');
   const $send    = shadow.getElementById('w-send');
 
-  /* ── Toggle ─────────────────────────────────────────────── */
+  /* ── Toggle & Header Actions ────────────────────────────── */
   $fab.addEventListener('click', toggle);
   $close.addEventListener('click', close);
+  $expand.addEventListener('click', () => {
+    $win.classList.toggle('expanded');
+  });
+  $clear.addEventListener('click', () => {
+    if (isLoading) return;
+    sessionId = crypto.randomUUID();
+    sessionStorage.setItem(SESSION_KEY, sessionId);
+    $msgs.innerHTML = buildWelcomeHtml();
+    bindStarterChips();
+  });
+  bindStarterChips();
+
+  function buildWelcomeHtml() {
+    const chips = STARTER_PROMPTS.map(
+      q => `<button type="button" class="w-pill w-starter" data-q="${escW(q)}">${escW(q)}</button>`
+    ).join('');
+    return `
+      <div class="w-welcome">
+        <div class="w-welcome-icon" aria-hidden="true">🤖</div>
+        <div class="w-welcome-title">${escW(CFG.title)}</div>
+        <div>${escW(CFG.welcome)}</div>
+        <div class="w-starters">${chips}</div>
+      </div>`;
+  }
+
+  function bindStarterChips() {
+    $msgs.querySelectorAll('.w-starter').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (isLoading) return;
+        send(btn.getAttribute('data-q'));
+      });
+    });
+  }
 
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape' && isOpen) close();
@@ -441,7 +496,7 @@
     if (role === 'u') col.style.alignItems = 'flex-end';
     col.appendChild(bubble);
 
-    if (role === 'bot' && msgId) col.appendChild(buildFeedback(msgId));
+    if (role === 'bot' && msgId) col.appendChild(buildFeedback(msgId, text));
 
     row.appendChild(av);
     row.appendChild(col);
@@ -491,11 +546,21 @@
     $msgs.appendChild(wrap);
   }
 
-  function buildFeedback(msgId) {
+  function buildFeedback(msgId, rawText) {
     const wrap = document.createElement('div');
     wrap.className = 'w-feedback';
     wrap.setAttribute('role', 'group');
-    wrap.setAttribute('aria-label', 'Was this helpful?');
+    wrap.setAttribute('aria-label', 'Response actions');
+
+    const copyBtn = mkFbBtn('📋', 'Copy answer');
+    copyBtn.addEventListener('click', () => {
+      if (navigator.clipboard && rawText) {
+        navigator.clipboard.writeText(rawText).then(() => {
+          copyBtn.textContent = '✓';
+          setTimeout(() => { copyBtn.textContent = '📋'; }, 1200);
+        }).catch(() => {});
+      }
+    });
 
     const up   = mkFbBtn('👍', 'Helpful');
     const down = mkFbBtn('👎', 'Not helpful');
@@ -512,6 +577,7 @@
 
     up.addEventListener('click',   () => vote(1));
     down.addEventListener('click', () => vote(-1));
+    wrap.appendChild(copyBtn);
     wrap.appendChild(up);
     wrap.appendChild(down);
     return wrap;
@@ -541,29 +607,78 @@
     requestAnimationFrame(() => $msgs.scrollTo({ top: $msgs.scrollHeight, behavior: 'smooth' }));
   }
 
+  function formatInline(s) {
+    let out = escW(s);
+    out = out.replace(/&lt;br\s*\/?&gt;/gi, '<br>');
+    out = out.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+    out = out.replace(/`([^`]+)`/g, '<code>$1</code>');
+    out = out.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, label, url) => {
+      const targetUrl = url.replace(/^https:\/\/vms\.vapstech\.com\/#\/app/i, CFG.vmsBaseUrl);
+      return `<a href="${targetUrl}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+    });
+    out = out.replace(/(^|[^"])((https?:\/\/vms\.vapstech\.com\/[^\s<]+))/g, (_, pre, url) => {
+      const targetUrl = url.replace(/^https:\/\/vms\.vapstech\.com\/#\/app/i, CFG.vmsBaseUrl);
+      return `${pre}<a href="${targetUrl}" target="_blank" rel="noopener noreferrer">Open in VMS</a>`;
+    });
+    return out;
+  }
+
   function renderMarkdown(text) {
     if (!text) return '';
-    let esc = escW(text);
-    esc = esc.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
-    esc = esc.replace(/`([^`]+)`/g, '<code>$1</code>');
-    esc = esc.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
-    esc = esc.replace(/(^|[^"])((https?:\/\/vms\.vapstech\.com\/[^\s<]+))/g, '$1<a href="$2" target="_blank" rel="noopener noreferrer">Open in VMS</a>');
-
-    const lines = esc.split('\n');
+    const lines = String(text).split('\n');
     let html = '';
-    let inList = false;
+    let listType = null;
+    let tableRows = [];
 
-    lines.forEach(line => {
-      const trimmed = line.trim();
-      if (trimmed.startsWith('* ') || trimmed.startsWith('- ')) {
-        if (!inList) { html += '<ul>'; inList = true; }
-        html += `<li>${trimmed.substring(2)}</li>`;
+    function flushList() {
+      if (listType) { html += `</${listType}>`; listType = null; }
+    }
+    function flushTable() {
+      if (!tableRows.length) return;
+      const rows = tableRows.filter(r => !/^\s*\|?[\s:-]+\|[\s|:-]*$/.test(r));
+      if (rows.length) {
+        html += '<div class="w-table-wrap"><table>';
+        rows.forEach((row, idx) => {
+          const cells = row.replace(/^\||\|$/g, '').split('|').map(c => c.trim());
+          const tag = idx === 0 ? 'th' : 'td';
+          if (idx === 0) html += '<thead>';
+          if (idx === 1) html += '<tbody>';
+          html += '<tr>' + cells.map(c => `<${tag}>${formatInline(c)}</${tag}>`).join('') + '</tr>';
+          if (idx === 0) html += '</thead>';
+        });
+        if (rows.length > 1) html += '</tbody>';
+        html += '</table></div>';
+      }
+      tableRows = [];
+    }
+
+    lines.forEach(rawLine => {
+      const trimmed = rawLine.trim();
+      if (trimmed.startsWith('|') && trimmed.includes('|')) {
+        flushList();
+        tableRows.push(trimmed);
+        return;
+      }
+      flushTable();
+
+      if (/^#{1,4}\s+/.test(trimmed)) {
+        flushList();
+        const level = trimmed.startsWith('####') ? 'h4' : 'h3';
+        html += `<${level}>${formatInline(trimmed.replace(/^#{1,4}\s+/, ''))}</${level}>`;
+      } else if (/^[-*]\s+/.test(trimmed)) {
+        if (listType !== 'ul') { flushList(); html += '<ul>'; listType = 'ul'; }
+        html += `<li>${formatInline(trimmed.replace(/^[-*]\s+/, ''))}</li>`;
+      } else if (/^\d+\.\s+/.test(trimmed)) {
+        if (listType !== 'ol') { flushList(); html += '<ol>'; listType = 'ol'; }
+        html += `<li>${formatInline(trimmed.replace(/^\d+\.\s+/, ''))}</li>`;
       } else {
-        if (inList) { html += '</ul>'; inList = false; }
-        if (trimmed) html += `<p>${line}</p>`;
+        flushList();
+        if (trimmed) html += `<p>${formatInline(trimmed)}</p>`;
       }
     });
-    if (inList) html += '</ul>';
+
+    flushTable();
+    flushList();
     return html;
   }
 

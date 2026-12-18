@@ -1,6 +1,7 @@
 """Core RAG (Retrieval Augmented Generation) pipeline built using LangChain methods."""
 
 import os
+import re
 import time
 from typing import Any
 
@@ -18,6 +19,7 @@ from src.config import (
     MAX_CONTEXT_CHARS,
     MAX_HISTORY_MESSAGES,
 )
+from src.core.leave import fetch_online_leave, format_leave_details
 from src.core.prompts import (
     active_guardrail_text,
     active_response_text,
@@ -27,6 +29,7 @@ from src.core.prompts import (
     classify_query,
     has_time_request,
     is_followup_query,
+    is_leave_query,
     split_subquestions,
     to_langchain_messages,
 )
@@ -58,6 +61,29 @@ LOW_CONFIDENCE_CACHE_PATTERNS = (
 )
 
 
+_DEBUG_LEAK_PATTERN = re.compile(
+    r"\s*\((?:path not listed[^)]*|no explicit path given[^)]*)\)",
+    re.IGNORECASE,
+)
+_CONTROLLER_NAME_PATTERN = re.compile(r"\b[A-Za-z0-9_]+Controller\b")
+
+
+def _sanitize_user_response(text: str) -> str:
+    """Remove leaked internal controller names and RAG debug notes from user-facing text."""
+    cleaned = _DEBUG_LEAK_PATTERN.sub("", text)
+    cleaned = _CONTROLLER_NAME_PATTERN.sub("the corresponding VMS screen", cleaned)
+    return cleaned.strip()
+
+
+def _live_personal_fallback_message() -> str:
+    """Return a grounded response for live personal/count queries without hallucinating."""
+    return normalize_vms_links_in_text(
+        "I cannot view your live personal tasks, counts, or leave balances directly because I only have access to VMS documentation.\n\n"
+        "You can check your live items directly in VMS:\n"
+        "- **Pending / Assigned Tasks:** [Open Complaints Task List in VMS](https://vms.vapstech.com/#/app/ISM_ComplaintsTaskList/1) or **Assigned Task** on your [ISM Dashboard](https://vms.vapstech.com/#/app/ISMDashboard/)\n"
+        "- **Task Counts & Status:** [Open Issue Reports in VMS](https://vms.vapstech.com/#/app/ISM_Reports/1)\n"
+        "- **Daily Report Status:** Open **ISM Daily Report Generation** in VMS"
+    )
 def _is_low_confidence_cached_answer(answer: str) -> bool:
     """Return True for cached fallback answers that should not block retrieval."""
     normalized_answer = " ".join(answer.lower().split())
@@ -215,6 +241,8 @@ def answer_question(
     chat_history: list[dict[str, str]],
     question: str,
     ensemble_retriever: EnsembleRetriever | None = None,
+    mi_id: int | None = None,
+    user_id: int | None = None,
 ) -> str:
     """
     Answer a user question using the LangChain RAG pipeline.
@@ -254,10 +282,42 @@ def answer_question(
         log_step("LLM_RESPONSE", latency="0ms", source="tool")
         return answer
 
+    # Live leave details route when MI_Id & User_Id are provided
+    leave_requested = is_leave_query(question) and mi_id is not None and user_id is not None
+    if leave_requested and route in ("live_personal", "retrieval"):
+        try:
+            leave_data = fetch_online_leave(mi_id=mi_id, user_id=user_id)
+            leave_summary = format_leave_details(leave_data, question)
+            # If user asked purely for their leave details/balance/status, return live data directly.
+            norm_q = " ".join(question.lower().split())
+            is_policy_combo = any(
+                kw in norm_q
+                for kw in ("rule", "rules", "policy", "why can't", "how do i", "mandatory", "blocker", "approve")
+            )
+            if not is_policy_combo:
+                log_step("VECTOR_SEARCH", latency="0ms", hits=0, source="leave_api")
+                log_step("BM25_SEARCH", latency="0ms", hits=0, source="leave_api")
+                log_step("SEARCH_DONE", latency="0ms", hits=0, source="leave_api")
+                log_step("LLM_RESPONSE", latency="0ms", source="leave_api")
+                return leave_summary
+        except Exception as exc:
+            log_error("LEAVE_ROUTE_FALLBACK_TO_RAG", exc, mi_id=mi_id, user_id=user_id)
+            leave_summary = ""
+    else:
+        leave_summary = ""
+
+    # Live personal/count queries cannot be answered from static KB docs.
+    if route == "live_personal":
+        log_step("VECTOR_SEARCH", latency="0ms", hits=0, source="live_personal_guard")
+        log_step("BM25_SEARCH", latency="0ms", hits=0, source="live_personal_guard")
+        log_step("SEARCH_DONE", latency="0ms", hits=0, source="live_personal_guard")
+        log_step("LLM_RESPONSE", latency="0ms", source="live_personal_guard")
+        return _live_personal_fallback_message()
+
     # Determine whether this query is safe to read/write in the shared response cache.
     is_followup = is_followup_query(question, chat_history)
     includes_live_time = has_time_request(question)
-    cache_eligible = not is_followup and not includes_live_time
+    cache_eligible = not is_followup and not includes_live_time and not leave_summary
 
     # 1. Check cache first (only for standalone, non-time-dependent queries)
     cache_enabled = True
@@ -314,7 +374,7 @@ def answer_question(
             llm,
             {"question": question, "chat_history": lc_messages},
         )
-        answer = normalize_vms_links_in_text(answer)
+        answer = _sanitize_user_response(normalize_vms_links_in_text(answer))
         llm_latency_ms = int((time.perf_counter() - llm_start) * 1000)
 
         log_step("VECTOR_SEARCH", latency="0ms", hits=0, source="bypass")
@@ -344,13 +404,15 @@ def answer_question(
         return fallback_text
 
     # 5. Generate answer using LCEL RAG chain
+    if leave_summary:
+        docs = [Document(page_content=leave_summary, metadata={"page": "live_leave_api"})] + list(docs)
     llm_start = time.perf_counter()
     answer = _invoke_with_fallback(
         build_rag_chain,
         llm,
         {"docs": docs, "question": question, "chat_history": lc_messages},
     )
-    answer = normalize_vms_links_in_text(answer)
+    answer = _sanitize_user_response(normalize_vms_links_in_text(answer))
     llm_latency_ms = int((time.perf_counter() - llm_start) * 1000)
     log_step("LLM_RESPONSE", latency=f"{llm_latency_ms}ms")
 
