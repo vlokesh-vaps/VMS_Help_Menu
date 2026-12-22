@@ -110,6 +110,7 @@ _LIVE_PERSONAL_QUERY_PATTERN = re.compile(
     r"\b("
     r"my pending tasks?|show my tasks?|what are my tasks?|my assigned tasks?|"
     r"how many tasks? (?:are )?open|open tasks? today|my leave balance|"
+    r"my total leave|total leave(?: days)?|overall leave|how many leave days|"
     r"have i sent (?:today'?s )?(?:dr|daily report)|my (?:dr|daily report) status|"
     r"why can'?t i apply (?:for )?leave"
     r")\b"

@@ -44,6 +44,31 @@ TARGET_LEAVE_TYPES: dict[str, dict[str, Any]] = {
 DEFAULT_LEAVE_ORDER = ("COMPOFF", "CL", "SL", "OL", "EL", "PL")
 
 
+def is_total_leave_query(question: str) -> bool:
+    """Return True when the user asks for an aggregate leave-day total."""
+    normalized = " ".join(question.lower().split())
+    return any(
+        phrase in normalized
+        for phrase in (
+            "total leave",
+            "overall leave",
+            "total leave days",
+            "how many leave days",
+            "all leave days",
+        )
+    )
+
+
+def _numeric_value(value: Any) -> float | None:
+    """Convert a numeric API value to float without treating missing values as zero."""
+    try:
+        if value is None or isinstance(value, bool):
+            return None
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
 def _extract_values(container: Any) -> list[dict[str, Any]]:
     """Extract .NET `$values` lists safely from VMS API payloads."""
     if isinstance(container, list):
@@ -166,6 +191,40 @@ def format_leave_details(data: dict[str, Any], question: str) -> str:
             lines.append(f"- **Eligibility:** {_check_pl_eligibility(_extract_values(data.get('online_leave')))}")
 
         sections.append("\n".join(lines))
+
+    if is_total_leave_query(question):
+        balance_total = 0.0
+        configured_total = 0.0
+        balance_count = 0
+        configured_count = 0
+        for code in requested_codes:
+            meta = TARGET_LEAVE_TYPES[code]
+            item = master_by_code.get(code)
+            bal = balance_by_name.get(meta["display"].lower())
+            if bal:
+                total = _numeric_value(bal.get("hrelS_TotalLeaves"))
+                if total is not None:
+                    balance_total += total
+                    balance_count += 1
+            if item:
+                configured_days = _numeric_value(item.get("hrmL_NoOfDays"))
+                if configured_days is not None:
+                    configured_total += configured_days
+                    configured_count += 1
+
+        if balance_count:
+            sections.append(
+                f"**Total Current Leave Balance:** {balance_total:g} day(s) "
+                f"across {balance_count} leave type(s)."
+            )
+        elif configured_count:
+            sections.append(
+                f"**Total Configured Leave Limit:** {configured_total:g} day(s) "
+                f"across {configured_count} leave type(s).\n"
+                "This is the sum of configured leave limits, not the currently used or remaining balance."
+            )
+        else:
+            sections.append("**Total Leave:** No numeric leave totals were returned for your account.")
 
     if not found_any:
         sections.append("No matching leave configuration records were returned for your account.")

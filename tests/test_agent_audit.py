@@ -235,3 +235,11 @@ def test_live_leave_integration_all_types(monkeypatch):
     assert all_resp.status_code == 200
     for code in ("COMPOFF", "CL", "SL", "OL", "EL", "PL"):
         assert code in all_resp.json()["answer"]
+
+    total_resp = client.post(
+        "/api/webhook/chat",
+        json={"message": "What is my total leave?", "session_id": "leave-total", "MI_Id": 17, "User_Id": 61162},
+    )
+    assert total_resp.status_code == 200
+    assert "Total Configured Leave Limit" in total_resp.json()["answer"]
+    assert "48 day(s)" in total_resp.json()["answer"]
