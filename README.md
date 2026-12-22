@@ -338,6 +338,10 @@ docker compose --profile build-kb run --rm --no-deps vapshelp-kb
 # Build images and start the API and Ollama services
 docker compose up -d --build
 
+# Force a completely fresh image rebuild when dependencies or Dockerfile change
+docker compose build --no-cache
+docker compose up -d
+
 # Services started:
 # - vapshelp-api: Main API on port 5009
 # - vapshelp-ollama: Ollama service
